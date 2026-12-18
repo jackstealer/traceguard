@@ -1,0 +1,15 @@
+.env
+backend/.env
+**/.venv/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+data/processed/
+data/uploads/
+*.sqlite
+*.db
+.playwright-mcp/

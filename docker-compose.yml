@@ -1,0 +1,113 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-traceguard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-traceguard}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-traceguard}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-traceguard}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-traceguard}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:8080","http://localhost:5173"]}
+      DATA_DIR: /data
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-100}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_ALLOW_DATA_EGRESS: ${LLM_ALLOW_DATA_EGRESS:-false}
+      NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      SLA_DAYS_HIGH: ${SLA_DAYS_HIGH:-7}
+      SLA_DAYS_MEDIUM: ${SLA_DAYS_MEDIUM:-14}
+      SLA_DAYS_LOW: ${SLA_DAYS_LOW:-30}
+      # uvicorn worker processes; rate limits, lockouts and run claims are shared through the database.
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+      FOUR_EYES_PRIORITIES: ${FOUR_EYES_PRIORITIES-high}
+      REPORTING_ENTITY_NAME: ${REPORTING_ENTITY_NAME:-}
+      REPORTING_ENTITY_ID: ${REPORTING_ENTITY_ID:-}
+      REPORTING_ENTITY_COUNTRY: ${REPORTING_ENTITY_COUNTRY:-}
+      PRINCIPAL_OFFICER_NAME: ${PRINCIPAL_OFFICER_NAME:-}
+      PRINCIPAL_OFFICER_EMAIL: ${PRINCIPAL_OFFICER_EMAIL:-}
+      PRINCIPAL_OFFICER_PHONE: ${PRINCIPAL_OFFICER_PHONE:-}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
+      OIDC_DEFAULT_ROLE: ${OIDC_DEFAULT_ROLE:-viewer}
+      OIDC_AUTO_CREATE: ${OIDC_AUTO_CREATE:-true}
+      OIDC_ALLOWED_DOMAINS: ${OIDC_ALLOWED_DOMAINS:-}
+      OIDC_BUTTON_LABEL: ${OIDC_BUTTON_LABEL:-Sign in with SSO}
+      SAML_IDP_ENTITY_ID: ${SAML_IDP_ENTITY_ID:-}
+      SAML_IDP_SSO_URL: ${SAML_IDP_SSO_URL:-}
+      SAML_IDP_CERT: ${SAML_IDP_CERT:-}
+      SAML_SP_ENTITY_ID: ${SAML_SP_ENTITY_ID:-}
+      SAML_ACS_URL: ${SAML_ACS_URL:-}
+      SAML_EMAIL_ATTRIBUTE: ${SAML_EMAIL_ATTRIBUTE:-email}
+      SAML_BUTTON_LABEL: ${SAML_BUTTON_LABEL:-Sign in with SAML}
+      DATA_ENCRYPTION_KEYS: ${DATA_ENCRYPTION_KEYS:-}
+      RETENTION_PURGE_HOURS: ${RETENTION_PURGE_HOURS:-6}
+      FINGATE_TEMPLATE_DIR: ${FINGATE_TEMPLATE_DIR:-}
+    volumes:
+      - appdata:/data
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    # Large imports are processed in memory; cap the container so one oversized file cannot take the host down.
+    mem_limit: ${BACKEND_MEM_LIMIT:-4g}
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_BIND:-127.0.0.1}:8080:80"
+
+  # Nightly logical backup of the database to the `backups` volume, keeping BACKUP_KEEP_DAYS days.
+  # Restore: see docs/deployment.md.
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-traceguard}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-traceguard}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+    volumes:
+      - backups:/backups
+      - ./backend/scripts/backup.sh:/backup.sh:ro
+    entrypoint: ["sh", "/backup.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  appdata:
+  backups:

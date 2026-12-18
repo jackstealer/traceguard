@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="100%" role="img" aria-labelledby="t d">
+  <title id="t">TraceGuard</title>
+  <desc id="d">Follow the money. Reveal the network. A transaction graph with a highlighted suspicious path.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1020"/><stop offset=".55" stop-color="#141a3a"/><stop offset="1" stop-color="#1e1147"/>
+    </linearGradient>
+    <linearGradient id="hot" x1="0" x2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#a78bfa"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#a78bfa" stop-opacity=".55"/><stop offset="1" stop-color="#a78bfa" stop-opacity="0"/></radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#ffffff" stroke-opacity=".04"/></pattern>
+  </defs>
+  <rect width="1200" height="340" rx="18" fill="url(#bg)"/>
+  <rect width="1200" height="340" rx="18" fill="url(#grid)"/>
+  <circle cx="930" cy="170" r="210" fill="url(#glow)"/>
+
+  <!-- quiet edges -->
+  <g stroke="#8b93c9" stroke-opacity=".28" stroke-width="1.4">
+    <line x1="700" y1="70" x2="790" y2="150"/><line x1="700" y1="70" x2="860" y2="60"/><line x1="860" y1="60" x2="980" y2="95"/>
+    <line x1="980" y1="95" x2="1110" y2="70"/><line x1="790" y1="150" x2="720" y2="250"/><line x1="720" y1="250" x2="840" y2="285"/>
+    <line x1="840" y1="285" x2="990" y2="270"/><line x1="990" y1="270" x2="1110" y2="230"/><line x1="1110" y1="70" x2="1130" y2="150"/>
+    <line x1="1130" y1="150" x2="1110" y2="230"/><line x1="860" y1="60" x2="900" y2="170"/><line x1="990" y1="270" x2="1020" y2="180"/>
+  </g>
+  <!-- suspicious path: fan-in, layering, fan-out -->
+  <g fill="none" stroke="url(#hot)" stroke-width="3" stroke-linecap="round" stroke-dasharray="10 8">
+    <path d="M790 150 L900 170 L1020 180 L1130 150">
+      <animate attributeName="stroke-dashoffset" from="72" to="0" dur="1.6s" repeatCount="indefinite"/>
+    </path>
+    <path d="M720 250 L900 170"><animate attributeName="stroke-dashoffset" from="72" to="0" dur="1.6s" repeatCount="indefinite"/></path>
+    <path d="M1020 180 L1110 230"><animate attributeName="stroke-dashoffset" from="72" to="0" dur="1.6s" repeatCount="indefinite"/></path>
+  </g>
+  <g fill="#c7cdf5" fill-opacity=".75">
+    <circle cx="700" cy="70" r="6"/><circle cx="860" cy="60" r="7"/><circle cx="980" cy="95" r="6"/><circle cx="1110" cy="70" r="5"/>
+    <circle cx="840" cy="285" r="6"/><circle cx="990" cy="270" r="7"/>
+  </g>
+  <g fill="#22d3ee"><circle cx="790" cy="150" r="8"/><circle cx="720" cy="250" r="8"/><circle cx="1130" cy="150" r="8"/><circle cx="1110" cy="230" r="8"/></g>
+  <circle cx="900" cy="170" r="13" fill="#a78bfa"/>
+  <circle cx="1020" cy="180" r="11" fill="#a78bfa"/>
+  <circle cx="900" cy="170" r="13" fill="none" stroke="#a78bfa" stroke-width="2">
+    <animate attributeName="r" values="13;30" dur="2s" repeatCount="indefinite"/>
+    <animate attributeName="stroke-opacity" values=".9;0" dur="2s" repeatCount="indefinite"/>
+  </circle>
+
+  <g font-family="'Segoe UI', Inter, -apple-system, Helvetica, Arial, sans-serif">
+    <text x="64" y="118" fill="#a5b4fc" font-size="18" font-weight="600" letter-spacing="4">AML · FRAUD · NETWORK ANALYTICS</text>
+    <text x="62" y="190" fill="#ffffff" font-size="76" font-weight="800" letter-spacing="-1">Trace<tspan fill="url(#hot)">Guard</tspan></text>
+    <text x="64" y="238" fill="#cbd5e1" font-size="26">Follow the money. Reveal the network.</text>
+    <text x="64" y="282" fill="#7c86b8" font-size="16">Explainable detection · graph investigation · regulator-ready filings</text>
+  </g>
+</svg>

@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Remove what deploy.sh created. The data volume is kept (it holds the database) unless DELETE_DATA=yes.
+set -euo pipefail
+NAME=${NAME:-traceguard}; REGION=${REGION:-ap-south-1}
+export AWS_REGION=$REGION AWS_PAGER=""
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+BUCKET="$NAME-deploy-$ACCOUNT-$REGION"
+
+DIST=$(aws cloudfront list-distributions --query "DistributionList.Items[?Comment=='$NAME'].Id | [0]" --output text)
+if [ -n "$DIST" ] && [ "$DIST" != None ]; then
+  ETAG=$(aws cloudfront get-distribution-config --id "$DIST" --query ETag --output text)
+  aws cloudfront get-distribution-config --id "$DIST" --query DistributionConfig > /tmp/$NAME-cf.json
+  sed -i 's/"Enabled": true/"Enabled": false/' /tmp/$NAME-cf.json
+  aws cloudfront update-distribution --id "$DIST" --if-match "$ETAG" --distribution-config "file://$(command -v cygpath >/dev/null && cygpath -m /tmp || echo /tmp)/$NAME-cf.json" >/dev/null
+  echo "Disabling CloudFront $DIST (takes up to 15 minutes)"
+  aws cloudfront wait distribution-deployed --id "$DIST"
+  aws cloudfront delete-distribution --id "$DIST" --if-match "$(aws cloudfront get-distribution-config --id "$DIST" --query ETag --output text)"
+fi
+
+IID=$(aws ec2 describe-instances --filters Name=tag:app,Values="$NAME" Name=instance-state-name,Values=pending,running,stopped \
+  --query 'Reservations[0].Instances[0].InstanceId' --output text)
+if [ "$IID" != None ]; then
+  VOL=$(aws ec2 describe-instances --instance-ids "$IID" --query 'Reservations[0].Instances[0].BlockDeviceMappings[0].Ebs.VolumeId' --output text)
+  aws ec2 terminate-instances --instance-ids "$IID" >/dev/null && aws ec2 wait instance-terminated --instance-ids "$IID"
+  if [ "${DELETE_DATA:-no}" = yes ]; then aws ec2 delete-volume --volume-id "$VOL"; echo "Deleted data volume $VOL"
+  else echo "Kept data volume $VOL (delete it with: aws ec2 delete-volume --volume-id $VOL --region $REGION)"; fi
+fi
+
+SG=$(aws ec2 describe-security-groups --filters Name=group-name,Values="$NAME-web" --query 'SecurityGroups[0].GroupId' --output text)
+[ "$SG" != None ] && aws ec2 delete-security-group --group-id "$SG"
+ROLE=$NAME-ec2
+if aws iam get-role --role-name "$ROLE" >/dev/null 2>&1; then
+  aws iam remove-role-from-instance-profile --instance-profile-name "$ROLE" --role-name "$ROLE" || true
+  aws iam delete-instance-profile --instance-profile-name "$ROLE" || true
+  aws iam detach-role-policy --role-name "$ROLE" --policy-arn arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore || true
+  aws iam delete-role-policy --role-name "$ROLE" --policy-name "$NAME-app" || true
+  aws iam delete-role --role-name "$ROLE"
+fi
+aws s3 rb "s3://$BUCKET" --force 2>/dev/null || true
+echo "Done. SSM parameters under /$NAME/ were kept (encryption key); delete them when the data is gone."
