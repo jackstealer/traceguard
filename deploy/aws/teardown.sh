@@ -25,6 +25,9 @@ if [ "$IID" != None ]; then
   if [ "${DELETE_DATA:-no}" = yes ]; then aws ec2 delete-volume --volume-id "$VOL"; echo "Deleted data volume $VOL"
   else echo "Kept data volume $VOL (delete it with: aws ec2 delete-volume --volume-id $VOL --region $REGION)"; fi
 fi
+# Elastic IP (tagged app=$NAME): billed while unattached, so release it.
+for A in $(aws ec2 describe-addresses --filters Name=tag:app,Values="$NAME" --query "Addresses[].AllocationId" --output text); do
+  aws ec2 release-address --allocation-id "$A" && echo "Released Elastic IP $A"; done
 
 SG=$(aws ec2 describe-security-groups --filters Name=group-name,Values="$NAME-web" --query 'SecurityGroups[0].GroupId' --output text)
 [ "$SG" != None ] && aws ec2 delete-security-group --group-id "$SG"
