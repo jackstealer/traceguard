@@ -4,7 +4,7 @@ const USER = 'e2e_admin'
 const PASS = 'e2e-admin-password'
 
 async function signIn(page: Page) {
-  await page.goto('/')
+  await page.goto('/signin')
   await page.getByLabel('Username').fill(USER)
   await page.locator('input[type=password]').fill(PASS)
   await page.getByRole('button', { name: /Create admin account|Sign in/ }).click()
@@ -13,7 +13,7 @@ async function signIn(page: Page) {
 
 test.describe.serial('TraceGuard end-to-end', () => {
   test('first run shows setup, then empty state', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/signin')
     await expect(page.getByText('becomes the administrator')).toBeVisible()
     await signIn(page)
     await expect(page.getByText('No datasets imported yet')).toBeVisible()

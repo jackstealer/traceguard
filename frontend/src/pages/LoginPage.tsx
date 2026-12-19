@@ -1,9 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ShieldCheck } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { FlowBackground } from '@/graph/FlowBackground'
 import { api, post, type ApiError } from '@/lib/api'
 import { useAuth, type User } from '@/stores/auth'
 
@@ -21,6 +23,8 @@ function GoogleIcon() {
     </svg>
   )
 }
+
+const firstStage = () => 0
 
 export function LoginPage() {
   const login = useAuth((s) => s.login)
@@ -80,8 +84,9 @@ export function LoginPage() {
     : error?.message
 
   return (
-    <div className="flex h-full items-center justify-center p-6">
-      <Card className="w-full max-w-sm">
+    <div className="flex min-h-full flex-col items-center justify-center gap-5 p-6">
+      <FlowBackground stage={firstStage} backdrop />
+      <Card className="relative w-full max-w-sm shadow-2xl">
         <CardContent className="space-y-5 p-6">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-6 w-6 text-accent" />
@@ -155,6 +160,7 @@ export function LoginPage() {
           )}
         </CardContent>
       </Card>
+      <Link to="/" className="relative rounded-full bg-[#050b18]/85 px-4 py-2 text-sm text-[#b4c1d8] underline underline-offset-4 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">What is TraceGuard?</Link>
     </div>
   )
 }

@@ -4,7 +4,7 @@ const out = (name: string) => `../docs/assets/screenshots/${name}.png`
 
 test('README screenshots', async ({ page }) => {
   test.setTimeout(400_000)
-  await page.goto('/')
+  await page.goto('/signin')
   await page.getByLabel('Username').fill('demo_admin')
   await page.locator('input[type=password]').fill('demo-admin-password')
   await page.getByRole('button', { name: /Create admin account|Sign in/ }).click()
