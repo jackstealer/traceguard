@@ -25,13 +25,13 @@ analysts from the first alert to a regulator-ready filing.
 
 <br>
 
-<a href="https://3-104-47-14.sslip.io"><img src="https://img.shields.io/badge/%E2%96%B6%20Live%20demo-3--104--47--14.sslip.io-7c3aed?style=for-the-badge" alt="Live demo"></a>
+<a href="https://13-236-223-90.sslip.io"><img src="https://img.shields.io/badge/%E2%96%B6%20Live%20demo-13--236--223--90.sslip.io-7c3aed?style=for-the-badge" alt="Live demo"></a>
 
 <sub>Sign-in required: accounts are issued by the administrator.</sub>
 
 <br><br>
 
-[**Live demo**](https://3-104-47-14.sslip.io) ·
+[**Live demo**](https://13-236-223-90.sslip.io) ·
 [**Quick start**](#-quick-start) ·
 [**Features**](#-features) ·
 [**Architecture**](#-architecture) ·
