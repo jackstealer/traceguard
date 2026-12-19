@@ -80,7 +80,7 @@ to **FinCEN SAR XML** and **FIU-IND FINGate** files ready for a compliance offic
 > **Requirements:** Docker Desktop (or Docker Engine with Compose v2) and about 3 GB of free RAM.
 
 ```bash
-git clone <your-repo-url> traceguard && cd traceguard
+git clone https://github.com/jackstealer/traceguard.git && cd traceguard
 cp .env.example .env
 # Set POSTGRES_PASSWORD and JWT_SECRET (48+ random characters):
 python -c "import secrets; print(secrets.token_urlsafe(48))"
