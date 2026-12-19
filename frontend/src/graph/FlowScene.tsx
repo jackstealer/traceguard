@@ -86,14 +86,13 @@ float gain(int k, float t) {
 }
 float gainOf(int k, float t) { return k >= 0 ? gain(k, t) : mix(gain(uPrev, t), gain(uPattern, t), uPatternMix); }
 vec3 resolve(int k, float t) {
-  if (k >= 0) return shape(k, seed, t);
-  vec3 p = shape(uPattern, seed, t);
-  return uPatternMix < 1.0 ? mix(shape(uPrev, seed, t), p, uPatternMix) : p;
+  vec3 p = shape(k >= 0 ? k : uPattern, seed, t);
+  return k < 0 && uPatternMix < 1.0 ? mix(shape(uPrev, seed, t), p, uPatternMix) : p;
 }
+// Every call here is copied into the compiled shader, so keep them few: first visits wait for that compile.
 vec3 at(float t) {
-  if (uMix <= 0.0) return resolve(uFrom, t);
-  if (uMix >= 1.0) return resolve(uTo, t);
-  return mix(resolve(uFrom, t), resolve(uTo, t), uMix);
+  vec3 p = resolve(uMix < 1.0 ? uFrom : uTo, t);
+  return uMix > 0.0 && uMix < 1.0 ? mix(p, resolve(uTo, t), uMix) : p;
 }
 void main() {
   float t = position.x * 0.99;
@@ -194,7 +193,6 @@ export default function FlowScene({ stage, pattern = SHAPE.cycle, backdrop = fal
     }
     renderer.debug.checkShaderErrors = import.meta.env.DEV
     const canvas = renderer.domElement
-    el.append(canvas)
 
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const count = window.innerWidth < 768 ? 700 : 2000
@@ -264,8 +262,9 @@ export default function FlowScene({ stage, pattern = SHAPE.cycle, backdrop = fal
     const onLeave = () => { push = 0 }
     const noSelect = (e: Event) => { if (drag) e.preventDefault() }
 
-    let now = props.current.stage(), last = 0, slow = 0, seen = 0
+    let now = props.current.stage(), last = 0, slow = 0, seen = 0, ready = false
     const frame = (dt: number) => {
+      if (!ready) return
       const ease = still ? 1 : 1 - Math.exp(-dt * 5)
       now += (props.current.stage() - now) * ease
       const { from, to, mix } = stageMix(now)
@@ -327,7 +326,15 @@ export default function FlowScene({ stage, pattern = SHAPE.cycle, backdrop = fal
     document.addEventListener('selectstart', noSelect, on)
     canvas.addEventListener('webglcontextlost', () => props.current.onFail?.(), on)
     // Reduced motion: no loop, only redraw when the visitor scrolls, drags or picks a pattern.
-    if (still) { window.addEventListener('scroll', redraw, on); window.addEventListener('flow-redraw', redraw, on) } else renderer.setAnimationLoop(loop)
+    if (still) { window.addEventListener('scroll', redraw, on); window.addEventListener('flow-redraw', redraw, on) }
+    // Drawing before the shaders are compiled would freeze the page for seconds on a first visit.
+    void renderer.compileAsync(scene, camera).then(() => {
+      if (off.signal.aborted) return
+      ready = true
+      el.append(canvas)
+      if (still) frame(0)
+      else renderer.setAnimationLoop(loop)
+    })
 
     return () => {
       off.abort()
