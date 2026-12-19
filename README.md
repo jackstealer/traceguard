@@ -18,7 +18,7 @@ analysts from the first alert to a regulator-ready filing.
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/License-MIT-eab308?style=for-the-badge)](LICENSE)
 
-![Tests](https://img.shields.io/badge/backend_tests-65_passing-22c55e?style=flat-square)
+![Tests](https://img.shields.io/badge/backend_tests-66_passing-22c55e?style=flat-square)
 ![Detection rules](https://img.shields.io/badge/detection_rules-12-a78bfa?style=flat-square)
 ![SSO](https://img.shields.io/badge/SSO-OIDC_%7C_SAML_2.0-0ea5e9?style=flat-square)
 ![SCIM](https://img.shields.io/badge/provisioning-SCIM_2.0-0ea5e9?style=flat-square)
@@ -212,8 +212,9 @@ flowchart LR
     A --> S[Services<br/>ingestion · detection · scoring<br/>copilot · reports · e-filing]
     S --> G[(Graph cache<br/>NetworkX)]
     S --> P[(PostgreSQL 17<br/>versioned rules · evidence · audit)]
-    IdP[🔐 Okta / Entra ID] -. OIDC · SAML · SCIM .-> A
+    IdP[🔐 Google / Okta / Entra ID] -. OIDC · SAML · SCIM .-> A
     Ext[🏦 Core banking] -. scoring API .-> A
+    P -. dump every 6 h on AWS .-> B[(S3 backups)]
     S -. SAR XML · FINGate pack .-> CO([📤 Compliance officer])
 ```
 
@@ -221,7 +222,7 @@ flowchart LR
 <tr><th align="left">Layer</th><th align="left">Stack</th></tr>
 <tr><td>Frontend</td><td>React 19 · TypeScript · Vite · Tailwind CSS 4 · TanStack Query · Cytoscape.js · Recharts</td></tr>
 <tr><td>Backend</td><td>Python 3.13 · FastAPI · SQLAlchemy · Alembic · pandas · NetworkX · scikit-learn · lxml</td></tr>
-<tr><td>Data</td><td>PostgreSQL 17 (SQLite for the fast test run)</td></tr>
+<tr><td>Data</td><td>PostgreSQL 17, in Docker or on Amazon RDS (SQLite for the fast test run)</td></tr>
 <tr><td>Ops</td><td>Docker Compose · nginx · nightly backups, copied to S3 every 6 hours on AWS · Prometheus metrics · AWS deployment scripts</td></tr>
 </table>
 
@@ -295,7 +296,7 @@ npm run dev                      # http://localhost:5173, proxies /api to :8000
 <summary><b>Tests</b></summary>
 
 ```bash
-cd backend && python -m pytest -q          # 65 tests on SQLite
+cd backend && python -m pytest -q          # 66 tests on SQLite
 TEST_DATABASE_URL=postgresql+psycopg://.../traceguard_test python -m pytest -q   # same suite on PostgreSQL
 cd frontend && npm test                    # Vitest unit tests
 cd frontend && npx playwright test         # browser end-to-end tests
@@ -316,11 +317,30 @@ guards, RBAC, rate limiting, SSO, SCIM, e-filing and the copilot's citation guar
 | Target | How | Notes |
 |---|---|---|
 | 🐳 **Any Docker host** | `docker compose up -d --build` | Put a TLS reverse proxy in front. See [deployment guide](docs/deployment.md) |
-| ☁️ **AWS** | `bash deploy/aws/deploy.sh` | One EC2 instance behind CloudFront HTTPS, SSM access only, secrets in Parameter Store |
+| ☁️ **AWS** | `bash deploy/aws/deploy.sh` | One EC2 instance behind CloudFront HTTPS, SSM access only, secrets in Parameter Store, backups to S3 |
 | 🔒 **AWS without CloudFront** | Caddy on the instance | Free Let's Encrypt HTTPS on `<ip>.sslip.io` for accounts not yet cleared for CloudFront. See the [guide](docs/deployment.md) |
+| 🗄️ **Managed database** | `docker-compose.rds.yml` | Amazon RDS in place of the `db` container, over verified TLS. You create the instance; see the [guide](docs/deployment.md#managed-database-amazon-rds) |
 
 In production, set `ENVIRONMENT=production`, a long random `JWT_SECRET`, `DATA_ENCRYPTION_KEYS` for
 field-level encryption, and create the admin account before the site is reachable.
+
+**The live site** runs the app on one EC2 server behind Caddy, with its data in a private, encrypted RDS PostgreSQL 17
+instance that only that server can reach.
+
+**Google sign-in** needs your own Google OAuth client: set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and
+`OIDC_REDIRECT_URI` in `.env`. The button stays hidden until then. New accounts wait for an administrator's approval
+unless `OIDC_ALLOWED_DOMAINS` is set.
+
+**Backups**
+
+| Copy | How often | Kept |
+|---|---|---|
+| `backups` volume on the server | every 24 hours | 14 days |
+| Private S3 bucket (AWS): database and uploaded files | every 6 hours | 35 days |
+
+The server can add S3 backups but cannot read or delete them. `DATA_ENCRYPTION_KEYS` is not in any backup: store it
+separately, because encrypted fields cannot be read without it. Restore steps are in the
+[deployment guide](docs/deployment.md#5-backups-and-restore).
 
 <br>
 
@@ -340,7 +360,8 @@ traceguard/
 │   └── e2e/            Playwright
 ├── deploy/aws/         one-command AWS deployment and teardown
 ├── docs/               architecture, methodology, API, security, user guide
-└── docker-compose.yml
+├── docker-compose.yml
+└── docker-compose.rds.yml   override for a managed PostgreSQL (Amazon RDS)
 ```
 
 <br>
@@ -387,6 +408,8 @@ traceguard/
 - Amounts are never converted between currencies; multi-currency figures are reported per currency.
 - Each API worker keeps its own graph cache, so memory grows with `WEB_CONCURRENCY`. Rate limits,
   lockouts and detection-run claims are shared through the database.
+- Runs on one app server. Uploaded files are on that server's disk, so adding a second server needs shared
+  storage and a load balancer first. Nothing sends an alert if a backup fails.
 - E-filing files are produced for a compliance officer to upload. TraceGuard does not submit to
   regulators. Check FINGate headers against your FIU-IND template on first use.
 - The copilot runs in retrieval mode unless `LLM_API_KEY` and `LLM_MODEL` are set. With an LLM it
