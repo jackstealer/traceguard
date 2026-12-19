@@ -24,10 +24,16 @@ test('README screenshots', async ({ page }) => {
   await page.screenshot({ path: out('overview') })
 
   await page.goto('/alerts')
+  // The detail panel sits beside the list only at the 2xl breakpoint (>= 1536 px wide).
+  await page.setViewportSize({ width: 1920, height: 1080 })
   await page.locator('tbody tr').first().click()
-  await expect(page.getByText('Why was this flagged?')).toBeVisible()
+  const why = page.getByText('Why was this flagged?')
+  await expect(why).toBeVisible()
+  await why.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+  await page.mouse.wheel(0, -90)
   await page.waitForTimeout(1500)
   await page.screenshot({ path: out('alert-explained') })
+  await page.setViewportSize({ width: 1440, height: 900 })
 
   await page.goto('/network')
   await expect(page.locator('canvas').first()).toBeVisible()

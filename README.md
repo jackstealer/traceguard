@@ -94,7 +94,7 @@ to **FinCEN SAR XML** and **FIU-IND FINGate** files ready for a compliance offic
 <td width="50%" valign="top" align="center"><img src="docs/assets/screenshots/replay.png" alt="Transaction Replay: money moving in time order" width="100%"><br><sub><b>Transaction Replay: money moving in time order</b></sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top" align="center"><img src="docs/assets/screenshots/alert-explained.png" alt="Alert Center: overlapping alerts and triage" width="100%"><br><sub><b>Alert Center: overlapping alerts and triage</b></sub></td>
+<td width="50%" valign="top" align="center"><img src="docs/assets/screenshots/alert-explained.png" alt="Alert Center: why was this flagged?" width="100%"><br><sub><b>Alert Center: why was this flagged?</b></sub></td>
 <td width="50%" valign="top" align="center"><img src="docs/assets/screenshots/investigation.png" alt="Investigation workspace: graph, filings and human conclusion" width="100%"><br><sub><b>Investigation workspace: graph, filings and human conclusion</b></sub></td>
 </tr>
 </table>
