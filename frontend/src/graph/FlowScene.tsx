@@ -165,13 +165,14 @@ interface Props {
   pattern?: number
   /** Sign-in page: centred behind the form, and quieter. */
   backdrop?: boolean
+  still?: boolean
   onFail?: () => void
 }
 
-export default function FlowScene({ stage, pattern = SHAPE.cycle, backdrop = false, onFail }: Props) {
+export default function FlowScene({ stage, pattern = SHAPE.cycle, backdrop = false, still = false, onFail }: Props) {
   const host = useRef<HTMLDivElement>(null)
-  const props = useRef({ stage, pattern, onFail })
-  useEffect(() => { props.current = { stage, pattern, onFail } })
+  const props = useRef({ stage, pattern, still, onFail })
+  useEffect(() => { props.current = { stage, pattern, still, onFail } })
 
   useEffect(() => {
     const el = host.current!
@@ -194,7 +195,6 @@ export default function FlowScene({ stage, pattern = SHAPE.cycle, backdrop = fal
     renderer.debug.checkShaderErrors = import.meta.env.DEV
     const canvas = renderer.domElement
 
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const count = window.innerWidth < 768 ? 700 : 2000
     const STEPS = 48
 
@@ -241,7 +241,7 @@ export default function FlowScene({ stage, pattern = SHAPE.cycle, backdrop = fal
       camera.updateProjectionMatrix()
       uniforms.uAspect.value = w / h
       uniforms.uHeight.value = h * dpr
-      if (still) frame(0)
+      redraw()
     }
 
     const pointer = new THREE.Vector2(), look = new THREE.Vector2()
@@ -253,7 +253,7 @@ export default function FlowScene({ stage, pattern = SHAPE.cycle, backdrop = fal
       spinYaw += (e.clientX - drag.x) * 0.006
       spinPitch = THREE.MathUtils.clamp(spinPitch + (e.clientY - drag.y) * 0.004, -0.9, 0.9)
       drag = { x: e.clientX, y: e.clientY }
-      if (still) frame(0)
+      redraw()
     }
     const onDown = (e: PointerEvent) => {
       if (!(e.target as Element).closest('a,button,input,label,p,h1,h2,img,[data-no-drag]')) drag = { x: e.clientX, y: e.clientY }
@@ -265,6 +265,7 @@ export default function FlowScene({ stage, pattern = SHAPE.cycle, backdrop = fal
     let now = props.current.stage(), last = 0, slow = 0, seen = 0, ready = false
     const frame = (dt: number) => {
       if (!ready) return
+      const { still } = props.current
       const ease = still ? 1 : 1 - Math.exp(-dt * 5)
       now += (props.current.stage() - now) * ease
       const { from, to, mix } = stageMix(now)
@@ -312,10 +313,18 @@ export default function FlowScene({ stage, pattern = SHAPE.cycle, backdrop = fal
       slow = Math.max(slow, 0)
     }
 
+    // Stopped by the visitor: no loop, only redraw when they scroll, drag or pick a pattern.
+    const redraw = () => { if (props.current.still) frame(0) }
+    const play = () => {
+      if (!ready) return
+      last = performance.now()
+      renderer.setAnimationLoop(props.current.still ? null : loop)
+      redraw()
+    }
+
     const observer = new ResizeObserver(resize)
     observer.observe(el)
     resize()
-    const redraw = () => frame(0)
     const off = new AbortController()
     const on = { signal: off.signal }
     window.addEventListener('pointermove', onMove, on)
@@ -325,15 +334,14 @@ export default function FlowScene({ stage, pattern = SHAPE.cycle, backdrop = fal
     document.documentElement.addEventListener('pointerleave', onLeave, on)
     document.addEventListener('selectstart', noSelect, on)
     canvas.addEventListener('webglcontextlost', () => props.current.onFail?.(), on)
-    // Reduced motion: no loop, only redraw when the visitor scrolls, drags or picks a pattern.
-    if (still) { window.addEventListener('scroll', redraw, on); window.addEventListener('flow-redraw', redraw, on) }
+    window.addEventListener('scroll', redraw, on)
+    window.addEventListener('flow-redraw', play, on)
     // Drawing before the shaders are compiled would freeze the page for seconds on a first visit.
     void renderer.compileAsync(scene, camera).then(() => {
       if (off.signal.aborted) return
       ready = true
       el.append(canvas)
-      if (still) frame(0)
-      else renderer.setAnimationLoop(loop)
+      play()
     })
 
     return () => {
@@ -346,7 +354,7 @@ export default function FlowScene({ stage, pattern = SHAPE.cycle, backdrop = fal
     }
   }, [backdrop])
 
-  useEffect(() => { window.dispatchEvent(new Event('flow-redraw')) }, [pattern])
+  useEffect(() => { window.dispatchEvent(new Event('flow-redraw')) }, [pattern, still])
 
   return <div ref={host} aria-hidden="true" className="absolute inset-0" />
 }
