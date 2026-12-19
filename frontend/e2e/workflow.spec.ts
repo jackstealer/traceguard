@@ -48,7 +48,11 @@ test.describe.serial('TraceGuard end-to-end', () => {
     await expect(page.getByRole('row', { name: /new\.person/ }).getByText('active')).toBeVisible()
     await page.evaluate(() => localStorage.clear())
     await page.goto('/signin')
+    await page.getByText('Admin', { exact: true }).click()
     await fill()
+    await expect(page.getByRole('alert')).toContainText('not an admin')
+    await page.getByText('User', { exact: true }).click()
+    await form.locator('button[type=submit]').click()
     await expect(page.getByText('Overview').first()).toBeVisible()
   })
 

@@ -128,6 +128,10 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> TokenOut:
                                 "Account temporarily locked after repeated failed sign-ins; try again later")
         # Same message for unknown user and wrong password.
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid username or password")
+    # The form never grants anything: the stored role decides, and a mismatch is only told after the right password.
+    if body.login_as and (body.login_as == "admin") != (user.role.name == "admin"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This is an admin account. Choose Admin to sign in."
+                            if user.role.name == "admin" else "This account is not an admin. Choose User to sign in.")
     if user.totp_secret:
         return TokenOut(mfa_required=True, mfa_token=create_mfa_token(user.id))
     return _issue(db, user)

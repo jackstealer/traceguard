@@ -54,6 +54,22 @@ def test_signup_waits_for_admin(client, admin_token, monkeypatch):
     assert client.post("/api/auth/signup", json={**new, "username": "other"}).status_code == 403
 
 
+def test_admin_and_user_sign_in_are_separate(client, admin_token):
+    client.post("/api/auth/register", headers=auth(admin_token),
+                json={"username": "ana", "password": "long-enough-pw", "role": "investigator"})
+
+    def login(username, password, login_as):
+        return client.post("/api/auth/login", json={"username": username, "password": password, "login_as": login_as})
+
+    assert login("admin", "correct-horse-1", "admin").json()["user"]["role"] == "admin"
+    assert login("ana", "long-enough-pw", "user").json()["user"]["role"] == "investigator"
+    for name, pw, form in (("ana", "long-enough-pw", "admin"), ("admin", "correct-horse-1", "user")):
+        r = login(name, pw, form)
+        assert r.status_code == 403 and "access_token" not in r.json()
+    assert login("admin", "wrong-password", "user").status_code == 401  # never reveals who is an admin
+    assert login("ana", "long-enough-pw", "owner").status_code == 422
+
+
 def test_signup_cannot_take_the_admin_account(client):
     r = client.post("/api/auth/signup", json={"username": "early", "password": "long-enough-pw"})
     assert r.status_code == 409

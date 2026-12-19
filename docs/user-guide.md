@@ -9,6 +9,9 @@
 | reviewer | Review alerts (status, feedback), open investigations, add notes, record conclusions, generate reports |
 | viewer | Read datasets, transactions, graphs, alerts and dashboards. No access to investigations |
 
+On the sign-in page choose **Admin** for an admin account and **User** for every other role. The choice grants nothing: an
+account signs in only through the form that matches its role.
+
 The first account created becomes admin. Admins add other users under **Settings → Users & roles**.
 
 ## Typical workflow

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from './App'
@@ -36,6 +36,15 @@ test('new users can ask for an account and are told to wait for approval', async
   expect(fetch).toHaveBeenCalledWith('/api/auth/signup', expect.objectContaining({ method: 'POST' }))
   fireEvent.click(screen.getByRole('button', { name: 'Back to sign in' }))
   expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
+})
+
+test('the sign-in form sends whether the visitor chose admin or user', async () => {
+  open('/signin')
+  fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'boss' } })
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'long-enough-pw' } })
+  fireEvent.click(await screen.findByRole('radio', { name: 'Admin' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in as admin' }))
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/auth/login', expect.objectContaining({ body: expect.stringContaining('"login_as":"admin"') })))
 })
 
 test('scroll stages rest at each end and stay in range', () => {

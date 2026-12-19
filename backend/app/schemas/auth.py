@@ -35,6 +35,7 @@ class RegisterRequest(SignupRequest):
 class LoginRequest(BaseModel):
     username: str = Field(max_length=64)
     password: str = Field(max_length=128)
+    login_as: Literal["admin", "user"] | None = None  # which sign-in form was used; API clients may leave it out
 
 
 class MfaLoginRequest(BaseModel):

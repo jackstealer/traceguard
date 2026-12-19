@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ShieldCheck } from 'lucide-react'
+import { ShieldCheck, UserCog, UserRound } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -33,6 +33,7 @@ export function LoginPage() {
   const [mfaToken, setMfaToken] = useState<string | null>(null)
   const [code, setCode] = useState('')
   const [creating, setCreating] = useState(useLocation().pathname === '/signup')
+  const [loginAs, setLoginAs] = useState<'user' | 'admin'>('user')
   const [showPassword, setShowPassword] = useState(false)
   const [requested, setRequested] = useState(false)
   const setup = useQuery({
@@ -74,7 +75,7 @@ export function LoginPage() {
         return null
       }
       if (needsSetup) await post('/api/auth/register', { username, password })
-      return post<TokenOut>('/api/auth/login', { username, password })
+      return post<TokenOut>('/api/auth/login', { username, password, ...(!needsSetup && { login_as: loginAs }) })
     },
     onSuccess: (r) => {
       if (r) { finish(r); return }
@@ -158,6 +159,19 @@ export function LoginPage() {
             <p className="text-xs text-muted">{signUpNote}</p>
           ) : (
           <form onSubmit={onSubmit} className="space-y-3">
+            {!newPassword && (
+              <fieldset className="grid grid-cols-2 gap-2">
+                <legend className="mb-1 text-xs text-muted">Sign in as</legend>
+                {([['user', 'User', 'Review and investigate', UserRound], ['admin', 'Admin', 'Manage people and settings', UserCog]] as const).map(([value, title, hint, Icon]) => (
+                  <label key={value} className="cursor-pointer rounded-md border border-border p-3 has-checked:border-accent has-checked:bg-surface-2 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
+                    <input type="radio" name="login-as" value={value} checked={loginAs === value} aria-label={title}
+                      onChange={() => { setLoginAs(value); submit.reset() }} className="sr-only" />
+                    <span className="flex items-center gap-2 text-sm font-medium"><Icon className="h-4 w-4 text-accent" aria-hidden="true" />{title}</span>
+                    <span className="mt-1 block text-xs text-muted">{hint}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <label className="block space-y-1">
               <span className="text-xs text-muted">Username</span>
               <Input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
@@ -174,7 +188,7 @@ export function LoginPage() {
             {newPassword && <p className="text-xs text-muted">{FIELD_HINT.username} {FIELD_HINT.password}</p>}
             {errorText && <p className="text-sm text-danger" role="alert">{errorText}</p>}
             <Button type="submit" className="w-full" disabled={submit.isPending || setup.isLoading}>
-              {needsSetup ? 'Create admin account' : signingUp ? 'Request account' : 'Sign in'}
+              {needsSetup ? 'Create admin account' : signingUp ? 'Request account' : `Sign in as ${loginAs}`}
             </Button>
             {signingUp && <p className="text-xs text-muted">{signUpNote}</p>}
             {!newPassword && <p className="text-xs text-muted">Forgot your password? Ask your administrator to reset it.</p>}
