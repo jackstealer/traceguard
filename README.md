@@ -222,7 +222,7 @@ flowchart LR
 <tr><td>Frontend</td><td>React 19 · TypeScript · Vite · Tailwind CSS 4 · TanStack Query · Cytoscape.js · Recharts</td></tr>
 <tr><td>Backend</td><td>Python 3.13 · FastAPI · SQLAlchemy · Alembic · pandas · NetworkX · scikit-learn · lxml</td></tr>
 <tr><td>Data</td><td>PostgreSQL 17 (SQLite for the fast test run)</td></tr>
-<tr><td>Ops</td><td>Docker Compose · nginx · nightly backups · Prometheus metrics · AWS deployment scripts</td></tr>
+<tr><td>Ops</td><td>Docker Compose · nginx · nightly backups, copied to S3 every 6 hours on AWS · Prometheus metrics · AWS deployment scripts</td></tr>
 </table>
 
 <br>

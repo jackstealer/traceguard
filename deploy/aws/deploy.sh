@@ -32,6 +32,19 @@ if ! aws s3api head-bucket --bucket "$BUCKET" 2>/dev/null; then
 fi
 aws s3 cp "$TMP/traceguard.tgz" "s3://$BUCKET/traceguard.tgz" --only-show-errors
 
+# Backups go to their own bucket, which teardown.sh keeps. Old copies expire after BACKUP_S3_DAYS days.
+BACKUPS="$NAME-backups-$ACCOUNT-$REGION"
+if ! aws s3api head-bucket --bucket "$BACKUPS" 2>/dev/null; then
+  if [ "$REGION" = us-east-1 ]; then aws s3api create-bucket --bucket "$BACKUPS" >/dev/null
+  else aws s3api create-bucket --bucket "$BACKUPS" --create-bucket-configuration LocationConstraint="$REGION" >/dev/null; fi
+fi
+aws s3api put-public-access-block --bucket "$BACKUPS" --public-access-block-configuration \
+  BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+aws s3api put-bucket-versioning --bucket "$BACKUPS" --versioning-configuration Status=Enabled
+aws s3api put-bucket-lifecycle-configuration --bucket "$BACKUPS" --lifecycle-configuration "{\"Rules\":[{\"ID\":\"expire\",
+  \"Status\":\"Enabled\",\"Filter\":{},\"Expiration\":{\"Days\":${BACKUP_S3_DAYS:-35}},
+  \"NoncurrentVersionExpiration\":{\"NoncurrentDays\":7},\"AbortIncompleteMultipartUpload\":{\"DaysAfterInitiation\":2}}]}" >/dev/null
+
 # 2. Instance role: SSM Session Manager (no SSH keys or open port 22), read the bundle, store generated secrets.
 ROLE=$NAME-ec2
 if ! aws iam get-role --role-name "$ROLE" >/dev/null 2>&1; then
@@ -44,6 +57,7 @@ if ! aws iam get-role --role-name "$ROLE" >/dev/null 2>&1; then
 fi
 aws iam put-role-policy --role-name "$ROLE" --policy-name "$NAME-app" --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[
   {\"Effect\":\"Allow\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::$BUCKET/*\"},
+  {\"Effect\":\"Allow\",\"Action\":\"s3:PutObject\",\"Resource\":\"arn:aws:s3:::$BACKUPS/*\"},
   {\"Effect\":\"Allow\",\"Action\":\"ssm:PutParameter\",\"Resource\":\"arn:aws:ssm:$REGION:$ACCOUNT:parameter/$NAME/*\"}]}"
 
 # 3. Security group: port 8080 open to CloudFront's origin-facing addresses only.
@@ -67,7 +81,7 @@ if [ "$IID" = None ]; then
   AMI=$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 --query Parameter.Value --output text 2>/dev/null) \
     || AMI=$(aws ec2 describe-images --owners amazon --filters 'Name=name,Values=al2023-ami-2023*-kernel-*-x86_64' 'Name=state,Values=available' \
          --query 'sort_by(Images,&CreationDate)[-1].ImageId' --output text)
-  sed -e "s|__BUCKET__|$BUCKET|; s|__REGION__|$REGION|; s|__NAME__|$NAME|" "$HERE/user-data.sh" > "$TMP/user-data.sh"
+  sed -e "s|__BUCKET__|$BUCKET|; s|__BACKUPS__|$BACKUPS|; s|__REGION__|$REGION|; s|__NAME__|$NAME|" "$HERE/user-data.sh" > "$TMP/user-data.sh"
   IID=$(MSYS_NO_PATHCONV=1 aws ec2 run-instances --image-id "$AMI" --instance-type "$INSTANCE_TYPE" --security-group-ids "$SG" \
     --iam-instance-profile Name="$ROLE" --user-data "file://$FTMP/user-data.sh" \
     --metadata-options HttpTokens=required \
@@ -78,7 +92,7 @@ if [ "$IID" = None ]; then
 else
   echo "Updating code on $IID"
   aws ssm send-command --instance-ids "$IID" --document-name AWS-RunShellScript --comment "$NAME update" --parameters \
-    'commands=["traceguard-fetch && cd /opt/traceguard && docker compose up -d --build"]' >/dev/null
+    'commands=["traceguard-fetch && cd /opt/traceguard && docker compose up -d --build && bash backend/scripts/backup-s3.sh --install '"$BACKUPS $REGION"'"]' >/dev/null
 fi
 HOST=$(aws ec2 describe-instances --instance-ids "$IID" --query 'Reservations[0].Instances[0].PublicDnsName' --output text)
 

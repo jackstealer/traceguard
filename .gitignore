@@ -13,3 +13,4 @@ data/uploads/
 *.sqlite
 *.db
 .playwright-mcp/
+rds-ca.pem

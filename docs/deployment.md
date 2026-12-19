@@ -63,6 +63,19 @@ Open the site and create the first account: it becomes the administrator. Then, 
 
 The `backup` service writes `pg_dump` files to the `backups` volume every 24 h and keeps 14 days.
 Copy them off the server (object storage, another site) — a backup on the same disk is not a backup.
+On AWS, `backend/scripts/backup-s3.sh` does this every 6 hours: it sends a database dump and the uploaded files to the
+private bucket `traceguard-backups-ACCOUNT-REGION`, kept for 35 days. `deploy.sh` sets it up. The server can add backups but
+cannot read or delete them, so restore with your own AWS sign-in. Nothing alerts you if a backup fails; check with:
+
+```bash
+systemctl list-timers traceguard-backup.timer; journalctl -u traceguard-backup -n 20   # on the server
+aws s3 ls s3://traceguard-backups-ACCOUNT-REGION --recursive | tail                    # with your AWS sign-in
+```
+
+Encrypted fields also need `DATA_ENCRYPTION_KEYS`, which is not in the backup. `deploy.sh` stores it in SSM Parameter Store
+as `/traceguard/data-encryption-key`. Restore `files.tar.gz` with
+`docker compose exec -T backend tar -C /data -xz < files.tar.gz`.
+
 
 ```sh
 # list
@@ -76,6 +89,20 @@ docker compose restart backend
 
 Uploaded source files live in the `appdata` volume; back it up too if you need to re-validate old imports.
 Test a restore on a spare machine at least once a quarter.
+
+### Managed database (Amazon RDS)
+
+`docker-compose.rds.yml` replaces the `db` container with an RDS PostgreSQL instance, over TLS with the server certificate
+checked. Keep the instance private, with a security group that admits only the app server. To switch:
+
+1. Create the instance with the same major version as the `db` image, database name `traceguard` and user `traceguard`.
+2. On the server: `curl -o rds-ca.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem`.
+3. Stop `backend`, dump the `db` container, and restore the dump into RDS with `pg_restore --exit-on-error --no-owner`.
+4. Add `COMPOSE_FILE=docker-compose.yml:docker-compose.rds.yml`, `DB_HOST` and `DB_PASSWORD` to `.env`, run
+   `docker compose up -d`, then `docker stop` the old `db` container. Its `pgdata` volume is kept.
+
+With RDS, run the restore command above through the `backup` container, with `--single-transaction` and `-d traceguard`,
+because there is no `db` container. The `backup` and S3 copies keep working.
 
 ## 6. Upgrades
 
@@ -185,7 +212,7 @@ HTTPS on a `*.cloudfront.net` address. Sign in to the AWS CLI first (`aws login`
 - Re-running the script ships new code to the same instance. `deploy/aws/teardown.sh` removes everything
   except the data volume (`DELETE_DATA=yes` removes that too).
 - Cost at list price is roughly USD 20 a month (t3.small, 30 GB gp3, light CloudFront traffic).
-- Backups stay on the same volume: add EBS snapshots (Data Lifecycle Manager) or copy dumps to S3 for real use.
+- Backups are copied to S3 every 6 hours (section 5), so losing the server can lose up to 6 hours of work.
 - For your own domain, add an ACM certificate in us-east-1 and an alternate domain name on the distribution.
 
 ### Without CloudFront (new or unverified AWS accounts)

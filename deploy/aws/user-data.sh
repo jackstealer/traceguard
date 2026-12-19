@@ -1,10 +1,10 @@
 #!/bin/bash
-# EC2 first-boot script (Amazon Linux 2023). deploy.sh fills in __BUCKET__, __REGION__ and __NAME__.
+# EC2 first-boot script (Amazon Linux 2023). deploy.sh fills in __BUCKET__, __BACKUPS__, __REGION__ and __NAME__.
 # Installs Docker, unpacks the TraceGuard bundle from S3, writes a production .env with fresh secrets,
 # starts the stack and creates the first admin account locally, before the site is reachable from outside.
 set -euo pipefail
 exec > >(tee /var/log/traceguard-setup.log) 2>&1
-BUCKET=__BUCKET__ REGION=__REGION__ NAME=__NAME__ APP=/opt/traceguard
+BUCKET=__BUCKET__ BACKUPS=__BACKUPS__ REGION=__REGION__ NAME=__NAME__ APP=/opt/traceguard
 
 # 2 GB swap: image builds on a small instance otherwise run out of memory.
 if [ ! -f /swapfile ]; then fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
@@ -61,4 +61,5 @@ if curl -fs http://localhost:8080/api/auth/bootstrap-status | grep -q '"needs_se
     -d "{\"username\":\"admin\",\"password\":\"$PW\"}" >/dev/null
   aws ssm put-parameter --region "$REGION" --name "/$NAME/admin-password" --type SecureString --value "$PW" --overwrite
 fi
+bash backend/scripts/backup-s3.sh --install "$BACKUPS" "$REGION"
 echo "TraceGuard setup finished"

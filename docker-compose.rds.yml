@@ -1,0 +1,24 @@
+# Use a managed PostgreSQL (Amazon RDS) in place of the `db` container. Switch on in .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.rds.yml
+#   DB_HOST=...  DB_PASSWORD=...
+# rds-ca.pem is AWS's public CA bundle: https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+services:
+  db:
+    profiles: [local-db]
+
+  backend:
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-traceguard}:${DB_PASSWORD:?set DB_PASSWORD in .env}@${DB_HOST:?set DB_HOST in .env}:5432/${POSTGRES_DB:-traceguard}?sslmode=verify-full&sslrootcert=/rds-ca.pem
+    volumes:
+      - ./rds-ca.pem:/rds-ca.pem:ro
+    depends_on: !reset null
+
+  backup:
+    environment:
+      PGHOST: ${DB_HOST}
+      PGPASSWORD: ${DB_PASSWORD}
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /rds-ca.pem
+    volumes:
+      - ./rds-ca.pem:/rds-ca.pem:ro
+    depends_on: !reset null

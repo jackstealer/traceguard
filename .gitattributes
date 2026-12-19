@@ -1,0 +1,2 @@
+# Shell scripts run on Linux servers; Windows checkouts must not add CR line endings.
+*.sh text eol=lf

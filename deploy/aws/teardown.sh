@@ -6,6 +6,15 @@ export AWS_REGION=$REGION AWS_PAGER=""
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 BUCKET="$NAME-deploy-$ACCOUNT-$REGION"
 
+# A managed database holds the live data and is billed until deleted, so it is never removed automatically.
+if aws rds describe-db-instances --db-instance-identifier "$NAME" >/dev/null 2>&1; then
+  echo "RDS database '$NAME' still exists. Delete it first (this keeps a final snapshot), wait for it to finish, then run this again:"
+  echo "  aws rds modify-db-instance --region $REGION --db-instance-identifier $NAME --no-deletion-protection --apply-immediately"
+  echo "  aws rds delete-db-instance --region $REGION --db-instance-identifier $NAME --final-db-snapshot-identifier $NAME-final"
+  echo "  aws ec2 delete-security-group --region $REGION --group-name $NAME-db"
+  exit 1
+fi
+
 DIST=$(aws cloudfront list-distributions --query "DistributionList.Items[?Comment=='$NAME'].Id | [0]" --output text)
 if [ -n "$DIST" ] && [ "$DIST" != None ]; then
   ETAG=$(aws cloudfront get-distribution-config --id "$DIST" --query ETag --output text)
@@ -40,4 +49,5 @@ if aws iam get-role --role-name "$ROLE" >/dev/null 2>&1; then
   aws iam delete-role --role-name "$ROLE"
 fi
 aws s3 rb "s3://$BUCKET" --force 2>/dev/null || true
+echo "Kept the backups in s3://$NAME-backups-$ACCOUNT-$REGION (they expire on their own)."
 echo "Done. SSM parameters under /$NAME/ were kept (encryption key); delete them when the data is gone."
