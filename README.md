@@ -16,6 +16,7 @@ analysts from the first alert to a regulator-ready filing.
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-eab308?style=for-the-badge)](LICENSE)
 
 ![Tests](https://img.shields.io/badge/backend_tests-65_passing-22c55e?style=flat-square)
 ![Detection rules](https://img.shields.io/badge/detection_rules-12-a78bfa?style=flat-square)
@@ -390,6 +391,12 @@ traceguard/
   regulators. Check FINGate headers against your FIU-IND template on first use.
 - The copilot runs in retrieval mode unless `LLM_API_KEY` and `LLM_MODEL` are set. With an LLM it
   only rephrases retrieved facts.
+
+<br>
+
+## 📄 License
+
+Released under the [MIT License](LICENSE).
 
 <br>
 
