@@ -66,6 +66,10 @@ Still open: field-level PII encryption, dataset-level access control, SSO, share
   a verified email. An SSO user can never take the first (admin) account. New Google
   accounts stay inactive until an admin approves them, unless `OIDC_ALLOWED_DOMAINS` restricts who can sign in. Users who enrolled in TOTP are still asked
   for a code after Google sign-in; other identity providers are expected to enforce MFA themselves.
+- **Sign-up requests**: anyone can ask for an account with a username and password. It is read-only and cannot sign in
+  until an admin approves it; the waiting status is shown only after the right password. Five requests an hour per
+  address and 200 waiting in total. The form has no email field because an unverified address could later be linked
+  to its real owner's Google sign-in. `SIGNUP_ENABLED=false` turns it off.
 - **API keys**: random 256-bit keys, stored as SHA-256 only, shown once, scoped (`score` or `scim`), optionally bound to one
   dataset, revocable, rate limited per key and audited on create/revoke.
 - **SCIM**: bearer key with the `scim` scope only; cannot grant the admin role or deactivate the last active admin;

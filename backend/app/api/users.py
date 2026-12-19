@@ -50,6 +50,7 @@ def update_user(user_id: int, body: UserUpdate, db: Session = Depends(get_db),
         changes["is_active"] = [u.is_active, body.is_active]
         u.is_active = body.is_active
         if body.is_active:
+            u.signup_pending = False
             u.locked_until, u.failed_logins = None, 0
     if body.email is not None and body.email != u.email:
         changes["email"] = "changed"
@@ -60,6 +61,17 @@ def update_user(user_id: int, body: UserUpdate, db: Session = Depends(get_db),
         audit.record(db, admin, "user.updated", "user", u.id, **changes)
         db.commit()
     return {"id": u.id, "username": u.username, "role": u.role.name, "is_active": u.is_active}
+
+
+@router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+def decline_signup(user_id: int, db: Session = Depends(get_db), admin: User = Depends(require_role("admin"))) -> None:
+    """Decline a sign-up request. Accounts that were ever approved are disabled instead, to keep their history."""
+    u = get_or_404(db, User, user_id, "User")
+    if u.is_active or not u.signup_pending:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Only a waiting sign-up request can be declined")
+    audit.record(db, admin, "user.signup_declined", "user", u.id, username=u.username)
+    db.delete(u)
+    db.commit()
 
 
 @router.post("/{user_id}/reset-password")

@@ -83,6 +83,7 @@ export function WelcomePage() {
           </p>
           <div className="mt-9 flex flex-wrap items-center gap-6">
             <Link to="/signin" className={cn(solid, focus)}>Sign in</Link>
+            <Link to="/signup" className={cn('rounded-full border border-[#3a5383] bg-[#0a1428]/80 px-7 py-3 text-base font-semibold hover:border-accent', focus)}>Create account</Link>
             <a href="#patterns" className={cn('rounded text-base font-semibold underline decoration-[#3a5383] underline-offset-8 hover:decoration-accent', focus)}>Explore the patterns</a>
           </div>
         </Stage>

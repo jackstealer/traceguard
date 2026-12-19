@@ -3,12 +3,22 @@ import { expect, test, type Page } from '@playwright/test'
 const USER = 'e2e_admin'
 const PASS = 'e2e-admin-password'
 
+// Signing in once and reusing the session keeps the suite under the API's sign-in rate limit.
+let session: string | null = null
+
 async function signIn(page: Page) {
   await page.goto('/signin')
+  if (session) {
+    await page.evaluate((v) => localStorage.setItem('tg-auth', v), session)
+    await page.goto('/')
+    await expect(page.getByText('Overview').first()).toBeVisible()
+    return
+  }
   await page.getByLabel('Username').fill(USER)
   await page.locator('input[type=password]').fill(PASS)
-  await page.getByRole('button', { name: /Create admin account|Sign in/ }).click()
+  await page.locator('button[type=submit]').click()
   await expect(page.getByText('Overview').first()).toBeVisible()
+  session = await page.evaluate(() => localStorage.getItem('tg-auth'))
 }
 
 test.describe.serial('TraceGuard end-to-end', () => {
@@ -17,6 +27,29 @@ test.describe.serial('TraceGuard end-to-end', () => {
     await expect(page.getByText('becomes the administrator')).toBeVisible()
     await signIn(page)
     await expect(page.getByText('No datasets imported yet')).toBeVisible()
+  })
+
+  test('a new user asks for an account and signs in once an admin approves', async ({ page }) => {
+    const form = page.locator('form')
+    const fill = async () => {
+      await form.getByLabel('Username').fill('new.person')
+      await form.locator('#password').fill('new-person-password')
+      await form.locator('button[type=submit]').click()
+    }
+    await page.goto('/signup')
+    await fill()
+    await expect(page.getByRole('heading', { name: 'Request sent' })).toBeVisible()
+    await page.getByRole('button', { name: 'Back to sign in' }).click()
+    await fill()
+    await expect(page.getByRole('alert')).toContainText('waiting for an administrator')
+    await signIn(page)
+    await page.goto('/settings')
+    await page.getByRole('row', { name: /new\.person/ }).getByRole('button', { name: 'Approve' }).click()
+    await expect(page.getByRole('row', { name: /new\.person/ }).getByText('active')).toBeVisible()
+    await page.evaluate(() => localStorage.clear())
+    await page.goto('/signin')
+    await fill()
+    await expect(page.getByText('Overview').first()).toBeVisible()
   })
 
   test('scenario 4: malformed upload is validated and reported', async ({ page }) => {

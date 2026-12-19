@@ -42,6 +42,9 @@ class User(Base):
     scim_external_id: Mapped[str | None] = mapped_column(String(255), unique=True)  # id in the company directory
     scim_deleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # DELETEd via SCIM: hidden there, kept for audit
 
+    # Asked for an account on the sign-up form; an admin has not decided yet.
+    signup_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+
     role: Mapped[Role] = relationship(lazy="joined")
     teams: Mapped[list["Team"]] = relationship(secondary="team_members", back_populates="members", lazy="selectin")
 
@@ -51,7 +54,8 @@ class User(Base):
 
     @property
     def pending_approval(self) -> bool:
-        return not self.is_active and self.last_login_at is None and self.oidc_subject is not None
+        return not self.is_active and (
+            self.signup_pending or (self.last_login_at is None and self.oidc_subject is not None))
 
 
 class Team(Base):

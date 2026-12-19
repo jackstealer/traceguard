@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ShieldCheck } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -32,15 +32,20 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [mfaToken, setMfaToken] = useState<string | null>(null)
   const [code, setCode] = useState('')
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState(useLocation().pathname === '/signup')
+  const [showPassword, setShowPassword] = useState(false)
+  const [requested, setRequested] = useState(false)
   const setup = useQuery({
     queryKey: ['bootstrap'],
-    queryFn: () => api<{ needs_setup: boolean }>('/api/auth/bootstrap-status'),
+    queryFn: () => api<{ needs_setup: boolean; signup: boolean }>('/api/auth/bootstrap-status'),
   })
   const needsSetup = setup.data?.needs_setup ?? false
   const sso = useQuery({ queryKey: ['sso-config'], queryFn: () => api<SsoConfig>('/api/auth/oidc/config') })
   const google = !needsSetup && !!sso.data?.enabled && sso.data.google
-  const canSignUp = google && !!sso.data?.signup
+  const passwordSignUp = !needsSetup && !!setup.data?.signup
+  const canSignUp = passwordSignUp || (google && !!sso.data?.signup)
+  const signingUp = creating && canSignUp
+  const newPassword = needsSetup || signingUp
   const saml = useQuery({ queryKey: ['saml-config'], queryFn: () => api<{ enabled: boolean; label: string }>('/api/auth/saml/config') })
   const [ssoError, setSsoError] = useState<string | null>(null)
   // The SSO callback lands on /#sso=<one-time token> (or #sso_error=...); swap it for a session.
@@ -64,13 +69,23 @@ export function LoginPage() {
   const submit = useMutation({
     mutationFn: async () => {
       if (mfaToken) return post<TokenOut>('/api/auth/login/mfa', { mfa_token: mfaToken, code })
+      if (signingUp) {
+        await post('/api/auth/signup', { username, password })
+        return null
+      }
       if (needsSetup) await post('/api/auth/register', { username, password })
       return post<TokenOut>('/api/auth/login', { username, password })
     },
-    onSuccess: finish,
+    onSuccess: (r) => {
+      if (r) { finish(r); return }
+      setPassword('')
+      setRequested(true)
+    },
     onError: (e: ApiError) => { if (mfaToken && e.message.includes('expired')) { setMfaToken(null); setCode('') } },
   })
 
+  const switchTo = (create: boolean) => { setCreating(create); setRequested(false); setSsoError(null); submit.reset() }
+  const heading = mfaToken ? 'Enter your code' : requested ? 'Request sent' : needsSetup ? 'Set up TraceGuard' : signingUp ? 'Create your account' : 'Welcome back'
   const onSubmit = (e: FormEvent) => { e.preventDefault(); submit.mutate() }
   const error = submit.error as ApiError | null
   // Turn the API's field-level validation details into readable messages.
@@ -83,17 +98,22 @@ export function LoginPage() {
         d.msg.includes('72 bytes') || d.msg.includes('spaces') ? d.msg.replace(/^Value error, /, '') : FIELD_HINT[d.loc.at(-1) ?? ''] ?? 'Please check the form.'))].join(' ')
     : error?.message
 
+  const signUpNote = [
+    (passwordSignUp || sso.data?.approval) && 'An administrator approves each new account before its first sign-in.',
+    passwordSignUp || sso.data?.role === 'viewer'
+      ? 'New accounts are read-only until an administrator gives you more access.'
+      : `New accounts start with the ${sso.data?.role} role.`,
+    google && 'If your Google email matches an existing account, you are signed in to that account.',
+  ].filter(Boolean).join(' ')
+
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-5 p-6">
       <FlowBackground stage={firstStage} backdrop />
       <Card className="relative w-full max-w-sm shadow-2xl">
         <CardContent className="space-y-5 p-6">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-6 w-6 text-accent" />
-            <div>
-              <h1 className="text-lg font-semibold tracking-tight">TraceGuard</h1>
-              <p className="text-xs text-muted">Financial crime intelligence &amp; investigation</p>
-            </div>
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-5 w-5 text-accent" />TraceGuard</div>
+            <h1 className="text-2xl font-semibold tracking-tight">{heading}</h1>
           </div>
           {setup.isError && <p className="text-sm text-danger">Cannot reach the API. Is the backend running?</p>}
           {needsSetup && (
@@ -101,23 +121,23 @@ export function LoginPage() {
               No accounts exist yet. The account you create now becomes the administrator.
             </p>
           )}
-          {!mfaToken && canSignUp && (
+          {!mfaToken && canSignUp && !requested && (
             <div role="group" aria-label="Sign in or create an account" className="grid grid-cols-2 gap-1 rounded-md bg-surface-2 p-1 text-sm">
               {[false, true].map((c) => (
-                <button key={String(c)} type="button" aria-pressed={creating === c} onClick={() => setCreating(c)}
-                  className={`rounded px-3 py-1.5 ${creating === c ? 'bg-surface font-medium shadow-sm' : 'text-muted'}`}>
+                <button key={String(c)} type="button" aria-pressed={creating === c} onClick={() => switchTo(c)}
+                  className={`rounded px-3 py-2 focus-visible:outline-2 focus-visible:outline-accent ${creating === c ? 'bg-surface font-medium shadow-sm' : 'text-muted'}`}>
                   {c ? 'Create account' : 'Sign in'}
                 </button>
               ))}
             </div>
           )}
-          {!mfaToken && google && (
+          {!mfaToken && google && !requested && (!signingUp || sso.data?.signup) && (
             <Button type="button" variant="outline" className="w-full gap-2" onClick={() => { window.location.href = '/api/auth/oidc/login' }}>
-              <GoogleIcon />{creating ? 'Sign up with Google' : 'Continue with Google'}
+              <GoogleIcon />{signingUp ? 'Sign up with Google' : 'Continue with Google'}
             </Button>
           )}
           {!mfaToken && ssoError && <p className={`text-sm ${ssoError.includes('approval') ? '' : 'text-danger'}`} role="alert">{ssoError}</p>}
-          {!mfaToken && google && !creating && <div className="text-center text-[11px] text-muted">or</div>}
+          {!mfaToken && google && !requested && (signingUp ? passwordSignUp && sso.data?.signup : true) && <div className="text-center text-[11px] text-muted">or</div>}
           {mfaToken ? (
             <form onSubmit={onSubmit} className="space-y-3">
               <label className="block space-y-1">
@@ -129,33 +149,38 @@ export function LoginPage() {
               <Button type="submit" className="w-full" disabled={submit.isPending || code.length !== 6}>Verify</Button>
               <button type="button" className="w-full text-xs text-muted underline" onClick={() => { setMfaToken(null); setCode('') }}>Back</button>
             </form>
-          ) : creating && canSignUp ? (
-            <p className="text-xs text-muted">
-              {sso.data?.approval && 'An administrator approves each new account before its first sign-in. '}
-              {sso.data?.role === 'viewer'
-                ? 'New accounts are read-only until an administrator gives you more access.'
-                : `New accounts start with the ${sso.data?.role} role.`}
-              {' '}If your Google email matches an existing account, you are signed in to that account.
-            </p>
+          ) : requested ? (
+            <div className="space-y-4 text-sm" role="status">
+              <p>An administrator has to approve <strong className="break-words">{username}</strong> before you can sign in. Tell them you have asked for an account, then sign in here with the password you chose.</p>
+              <Button type="button" className="w-full" onClick={() => switchTo(false)}>Back to sign in</Button>
+            </div>
+          ) : signingUp && !passwordSignUp ? (
+            <p className="text-xs text-muted">{signUpNote}</p>
           ) : (
           <form onSubmit={onSubmit} className="space-y-3">
             <label className="block space-y-1">
               <span className="text-xs text-muted">Username</span>
               <Input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
             </label>
-            <label className="block space-y-1">
-              <span className="text-xs text-muted">Password{needsSetup && ' (min. 10 characters)'}</span>
-              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-                autoComplete={needsSetup ? 'new-password' : 'current-password'} required />
-            </label>
-            {needsSetup && <p className="text-[11px] text-muted">{FIELD_HINT.username} {FIELD_HINT.password}</p>}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <label htmlFor="password" className="text-xs text-muted">Password</label>
+                <button type="button" aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}
+                  className="text-xs text-accent underline-offset-4 hover:underline">{showPassword ? 'Hide' : 'Show'} password</button>
+              </div>
+              <Input id="password" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)}
+                autoComplete={newPassword ? 'new-password' : 'current-password'} minLength={newPassword ? 10 : undefined} required />
+            </div>
+            {newPassword && <p className="text-xs text-muted">{FIELD_HINT.username} {FIELD_HINT.password}</p>}
             {errorText && <p className="text-sm text-danger" role="alert">{errorText}</p>}
             <Button type="submit" className="w-full" disabled={submit.isPending || setup.isLoading}>
-              {needsSetup ? 'Create admin account' : 'Sign in'}
+              {needsSetup ? 'Create admin account' : signingUp ? 'Request account' : 'Sign in'}
             </Button>
-            {!needsSetup && ((sso.data?.enabled && !google) || saml.data?.enabled) && <div className="text-center text-[11px] text-muted">or</div>}
-            {!needsSetup && sso.data?.enabled && !google && <Button type="button" variant="outline" className="w-full" onClick={() => { window.location.href = '/api/auth/oidc/login' }}>{sso.data.label}</Button>}
-            {!needsSetup && saml.data?.enabled && <Button type="button" variant="outline" className="w-full" onClick={() => { window.location.href = '/api/auth/saml/login' }}>{saml.data.label}</Button>}
+            {signingUp && <p className="text-xs text-muted">{signUpNote}</p>}
+            {!newPassword && <p className="text-xs text-muted">Forgot your password? Ask your administrator to reset it.</p>}
+            {!newPassword && ((sso.data?.enabled && !google) || saml.data?.enabled) && <div className="text-center text-[11px] text-muted">or</div>}
+            {!newPassword && sso.data?.enabled && !google && <Button type="button" variant="outline" className="w-full" onClick={() => { window.location.href = '/api/auth/oidc/login' }}>{sso.data.label}</Button>}
+            {!newPassword && saml.data?.enabled && <Button type="button" variant="outline" className="w-full" onClick={() => { window.location.href = '/api/auth/saml/login' }}>{saml.data.label}</Button>}
           </form>
           )}
         </CardContent>

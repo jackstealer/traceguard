@@ -1,12 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from './App'
 import { stageMix } from './graph/FlowScene'
 
 beforeEach(() => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ needs_setup: false, enabled: false }), { headers: { 'Content-Type': 'application/json' } })))
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ needs_setup: false, signup: true, enabled: false }), { headers: { 'Content-Type': 'application/json' } })))
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
@@ -25,6 +25,17 @@ test('signed-out visitors get the welcome page only at the root', async () => {
 test.each(['/signin', '/alerts', '/#sso=one-time', '/#sso_error=denied'])('%s goes straight to the sign-in form', async (path) => {
   open(path)
   expect(await screen.findByLabelText('Password')).toBeInTheDocument()
+})
+
+test('new users can ask for an account and are told to wait for approval', async () => {
+  open('/signup')
+  fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'new.person' } })
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'long-enough-pw' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Request account' }))
+  expect(await screen.findByRole('heading', { name: 'Request sent' })).toBeInTheDocument()
+  expect(fetch).toHaveBeenCalledWith('/api/auth/signup', expect.objectContaining({ method: 'POST' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Back to sign in' }))
+  expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
 })
 
 test('scroll stages rest at each end and stay in range', () => {

@@ -15,11 +15,13 @@ from app.core.security import (
 )
 from app.models import Role, User
 from app.schemas.auth import (
-    LoginRequest, MfaLoginRequest, PasswordChange, RegisterRequest, TokenOut, TotpCode, UserOut,
+    LoginRequest, MfaLoginRequest, PasswordChange, RegisterRequest, SignupRequest, TokenOut, TotpCode, UserOut,
 )
 from app.services import audit
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+MAX_PENDING_SIGNUPS = 200  # strangers cannot fill the user list
 
 
 def user_out(user: User) -> UserOut:
@@ -34,8 +36,19 @@ def _aware(dt: datetime | None) -> datetime | None:
 
 @router.get("/bootstrap-status")
 def bootstrap_status(db: Session = Depends(get_db)) -> dict:
-    """Tells the login page whether the first (admin) account still needs creating."""
-    return {"needs_setup": db.scalar(select(func.count(User.id))) == 0}
+    """Tells the login page whether the first (admin) account still needs creating, and if sign-up is open."""
+    return {"needs_setup": db.scalar(select(func.count(User.id))) == 0, "signup": get_settings().signup_enabled}
+
+
+def _lock_registration(db: Session) -> None:
+    if db.bind.dialect.name == "postgresql":
+        # Serialise registrations so two simultaneous "first" accounts cannot both become admin.
+        db.execute(text("SELECT pg_advisory_xact_lock(7311)"))
+
+
+def _require_free_username(db: Session, username: str) -> None:
+    if db.scalar(select(User).where(func.lower(User.username) == username.lower())):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Username already taken")
 
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED,
@@ -43,9 +56,7 @@ def bootstrap_status(db: Session = Depends(get_db)) -> dict:
 def register(body: RegisterRequest, db: Session = Depends(get_db),
              actor: User | None = Depends(get_current_user_optional)) -> UserOut:
     """The very first account becomes admin. After that only admins can create users."""
-    if db.bind.dialect.name == "postgresql":
-        # Serialise registrations so two simultaneous "first" accounts cannot both become admin.
-        db.execute(text("SELECT pg_advisory_xact_lock(7311)"))
+    _lock_registration(db)
     is_first = db.scalar(select(func.count(User.id))) == 0
     if is_first:
         role_name = "admin"
@@ -54,8 +65,7 @@ def register(body: RegisterRequest, db: Session = Depends(get_db),
     else:
         role_name = body.role or "viewer"
 
-    if db.scalar(select(User).where(func.lower(User.username) == body.username.lower())):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Username already taken")
+    _require_free_username(db, body.username)
 
     role = db.scalar(select(Role).where(Role.name == role_name))
     user = User(username=body.username, email=body.email,
@@ -65,6 +75,26 @@ def register(body: RegisterRequest, db: Session = Depends(get_db),
     audit.record(db, actor or user, "user.created", "user", user.id, role=role_name)
     db.commit()
     return user_out(user)
+
+
+@router.post("/signup", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(limiter("signup", 5, 3600))])
+def signup(body: SignupRequest, db: Session = Depends(get_db)) -> dict:
+    """Request an account. It is read-only and cannot sign in until an admin approves it."""
+    if not get_settings().signup_enabled:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an admin can create accounts")
+    _lock_registration(db)
+    if db.scalar(select(func.count(User.id))) == 0:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Create the administrator account first")
+    if db.scalar(select(func.count(User.id)).where(User.signup_pending)) >= MAX_PENDING_SIGNUPS:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Too many requests are waiting; ask an administrator")
+    _require_free_username(db, body.username)
+    user = User(username=body.username, password_hash=hash_password(body.password), is_active=False,
+                signup_pending=True, role=db.scalar(select(Role).where(Role.name == "viewer")))
+    db.add(user)
+    db.flush()
+    audit.record(db, None, "user.signup_requested", "user", user.id, username=user.username)
+    db.commit()
+    return {"pending": True}
 
 
 def _issue(db: Session, user: User) -> TokenOut:
@@ -82,6 +112,9 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> TokenOut:
     now = datetime.now(UTC)
     locked = user is not None and user.locked_until is not None and _aware(user.locked_until) > now
     ok = verify_password(body.password, user.password_hash if user else None)  # always runs: constant timing
+    if user is not None and ok and not locked and user.pending_approval:
+        # Only someone who knows the password learns this.
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Your account is waiting for an administrator's approval")
     if user is None or not user.is_active or locked or not ok:
         if user is not None and not locked and not ok:
             user.failed_logins = (user.failed_logins or 0) + 1

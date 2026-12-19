@@ -1,5 +1,6 @@
 from sqlalchemy import select
 
+from app.core.config import get_settings
 from app.core.db import SessionLocal
 from app.models import AuditEvent, User
 from tests.conftest import auth
@@ -12,17 +13,50 @@ def test_health_reports_database(client):
 
 
 def test_first_user_becomes_admin_and_bootstrap_closes(client):
-    assert client.get("/api/auth/bootstrap-status").json() == {"needs_setup": True}
+    assert client.get("/api/auth/bootstrap-status").json() == {"needs_setup": True, "signup": True}
     r = client.post("/api/auth/register", json={"username": "first", "password": "long-enough-pw"})
     assert r.status_code == 201
     assert r.json()["role"] == "admin"
-    assert client.get("/api/auth/bootstrap-status").json() == {"needs_setup": False}
+    assert client.get("/api/auth/bootstrap-status").json() == {"needs_setup": False, "signup": True}
 
 
 def test_anonymous_cannot_register_after_bootstrap(client, admin_token):
     r = client.post("/api/auth/register", json={"username": "intruder", "password": "long-enough-pw"})
     assert r.status_code == 403
     assert r.json()["error"]["code"] == "http_403"
+
+
+def test_signup_waits_for_admin(client, admin_token, monkeypatch):
+    h = auth(admin_token)
+    new = {"username": "new.person", "password": "long-enough-pw"}
+
+    def login(password=new["password"]):
+        return client.post("/api/auth/login", json={"username": "new.person", "password": password})
+
+    assert client.post("/api/auth/signup", json={**new, "role": "admin"}).status_code == 202
+    assert client.post("/api/auth/signup", json={**new, "username": "New.Person"}).status_code == 409
+    assert login().status_code == 403 and "approval" in login().json()["error"]["message"]
+    assert login("wrong-password").status_code == 401  # a stranger cannot tell the request exists
+    row = next(u for u in client.get("/api/users", headers=h).json() if u["username"] == "new.person")
+    assert row["pending"] and not row["is_active"] and row["role"] == "viewer"
+
+    assert client.delete(f"/api/users/{row['id']}").status_code == 401
+    assert client.delete(f"/api/users/{row['id']}", headers=h).status_code == 204
+    assert login().status_code == 401
+
+    assert client.post("/api/auth/signup", json=new).status_code == 202
+    uid = next(u["id"] for u in client.get("/api/users", headers=h).json() if u["username"] == "new.person")
+    assert client.patch(f"/api/users/{uid}", json={"is_active": True}, headers=h).status_code == 200
+    assert login().json()["user"]["role"] == "viewer"
+    assert client.delete(f"/api/users/{uid}", headers=h).status_code == 409  # approved accounts keep their history
+
+    monkeypatch.setattr(get_settings(), "signup_enabled", False)
+    assert client.post("/api/auth/signup", json={**new, "username": "other"}).status_code == 403
+
+
+def test_signup_cannot_take_the_admin_account(client):
+    r = client.post("/api/auth/signup", json={"username": "early", "password": "long-enough-pw"})
+    assert r.status_code == 409
 
 
 def test_admin_creates_user_with_role(client, admin_token):

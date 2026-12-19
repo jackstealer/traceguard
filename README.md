@@ -193,7 +193,7 @@ and audited. FinCEN SAR batch XML validated against FinCEN's schema, acknowledge
 FIU-IND FINGate 2.0 STR pack.
 
 #### 🛡️ Enterprise & security
-Teams with dataset-level access, **Google sign-in with admin approval**, **OIDC and SAML 2.0** sign-on, **SCIM 2.0** provisioning (tested
+Teams with dataset-level access, **account sign-up and Google sign-in, both with admin approval**, **OIDC and SAML 2.0** sign-on, **SCIM 2.0** provisioning (tested
 live with Okta), TOTP two-factor, lockout, field-level encryption, retention purge, append-only audit
 log, Prometheus metrics, watchlist screening and a real-time scoring API with scoped keys.
 

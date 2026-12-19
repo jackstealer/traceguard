@@ -7,7 +7,7 @@ test('README screenshots', async ({ page }) => {
   await page.goto('/signin')
   await page.getByLabel('Username').fill('demo_admin')
   await page.locator('input[type=password]').fill('demo-admin-password')
-  await page.getByRole('button', { name: /Create admin account|Sign in/ }).click()
+  await page.locator('button[type=submit]').click()
   await expect(page.getByText('Overview').first()).toBeVisible()
   if (!(await page.locator('html').getAttribute('class'))?.includes('dark')) await page.getByRole('button', { name: 'Toggle theme' }).click()
 

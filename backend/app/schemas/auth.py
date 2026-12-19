@@ -17,16 +17,19 @@ def _password_ok(v: str) -> str:
     return v
 
 
-class RegisterRequest(BaseModel):
+class SignupRequest(BaseModel):
     username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_.@+-]+$")
     password: str = Field(min_length=10, max_length=128)
-    email: str | None = Field(default=None, max_length=255)
-    role: RoleName | None = None  # only honoured when an admin registers someone
 
     @field_validator("password")
     @classmethod
     def _check(cls, v: str) -> str:
         return _password_ok(v)
+
+
+class RegisterRequest(SignupRequest):
+    email: str | None = Field(default=None, max_length=255)
+    role: RoleName | None = None  # only honoured when an admin registers someone
 
 
 class LoginRequest(BaseModel):

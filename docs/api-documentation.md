@@ -2,7 +2,7 @@
 
 Generated from the FastAPI OpenAPI schema. Interactive docs (off when ENVIRONMENT=production): http://localhost:8080/api/docs (Swagger UI).
 
-All endpoints except /api/health, /api/auth/login, /api/auth/bootstrap-status and first-run /api/auth/register require Authorization: Bearer <token>.
+All endpoints except /api/health, /api/auth/login, /api/auth/bootstrap-status and first-run /api/auth/register and /api/auth/signup require Authorization: Bearer <token>.
 Errors use one shape: {"error": {"code": "...", "message": "...", "details": ...}}. Lists are paginated with page and page_size (max 500).
 
 Roles (each includes the ones below): admin > investigator > reviewer > viewer.

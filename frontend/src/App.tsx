@@ -44,6 +44,7 @@ export default function App() {
         <Route index element={<OverviewPage />} />
         {Object.entries(PAGES).map(([path, el]) => <Route key={path} path={path} element={el} />)}
         <Route path="signin" element={<Navigate to="/" replace />} />
+        <Route path="signup" element={<Navigate to="/" replace />} />
         <Route path="*" element={<p className="text-muted">Page not found.</p>} />
       </Route>
     </Routes>

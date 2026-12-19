@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     # Account protection
     login_max_failures: int = 5
     lockout_minutes: int = 15
+    signup_enabled: bool = True  # anyone can request an account; an admin approves each one
 
     # Alert disposition SLA in days, by priority
     sla_days_high: int = 7

@@ -78,6 +78,7 @@ export function UserAdmin({ admin }: { admin: boolean }) {
   const patch = useMutation({ mutationFn: ({ id, body }: { id: number; body: Record<string, unknown> }) => api(`/api/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) }), onSuccess: refresh })
   const resetPw = useMutation({ mutationFn: () => post(`/api/users/${reset!.id}/reset-password`, { new_password: reset!.pw }), onSuccess: () => { setReset(null); refresh() } })
   const resetMfa = useMutation({ mutationFn: (id: number) => post(`/api/users/${id}/reset-mfa`, {}), onSuccess: refresh })
+  const decline = useMutation({ mutationFn: (id: number) => api(`/api/users/${id}`, { method: 'DELETE' }), onSuccess: refresh })
   const locked = (u: AdminUser) => !!u.locked_until && new Date(u.locked_until) > new Date()
   return (
     <Card><CardHeader><CardTitle>Users &amp; roles</CardTitle></CardHeader><CardContent className="space-y-2 text-xs">
@@ -91,6 +92,7 @@ export function UserAdmin({ admin }: { admin: boolean }) {
             <td className="px-2 py-1 whitespace-nowrap">{fmtDate(u.last_login_at ?? null)}</td>
             <td className="px-2 py-1 whitespace-nowrap space-x-1">
               <Button size="sm" variant="ghost" onClick={() => patch.mutate({ id: u.id, body: { is_active: !u.is_active } })}>{u.is_active ? 'Disable' : u.pending ? 'Approve' : 'Enable'}</Button>
+              {u.pending && !u.email && <Button size="sm" variant="ghost" onClick={() => decline.mutate(u.id)}>Decline</Button>}
               {u.is_active && locked(u) && <Button size="sm" variant="ghost" onClick={() => patch.mutate({ id: u.id, body: { is_active: true } })}>Unlock</Button>}
               <Button size="sm" variant="ghost" onClick={() => setReset({ id: u.id, pw: '' })}>Reset password</Button>
               {u.mfa_enabled && <Button size="sm" variant="ghost" onClick={() => resetMfa.mutate(u.id)}>Reset MFA</Button>}
@@ -98,7 +100,7 @@ export function UserAdmin({ admin }: { admin: boolean }) {
           </tr>
         ) : <tr key={u.id}><td className="px-2 py-1">{u.username}</td><td className="px-2 py-1">{u.role}</td><td className="px-2 py-1">{u.is_active ? 'yes' : 'no'}</td></tr>)}
       </Table></div>
-      <ErrorNote error={patch.error ?? resetMfa.error} />
+      <ErrorNote error={patch.error ?? decline.error ?? resetMfa.error} />
       {reset && <form className="flex flex-wrap items-center gap-2 rounded border border-border p-2" onSubmit={(e) => { e.preventDefault(); resetPw.mutate() }}>
         New password for {users.data?.find((u) => u.id === reset.id)?.username}:
         <Input className="w-44" type="password" autoComplete="new-password" placeholder="10–72 characters" value={reset.pw} onChange={(e) => setReset({ ...reset, pw: e.target.value })} />
