@@ -3,7 +3,8 @@
 Flow: /login redirects to the identity provider; /callback verifies the ID token (signature via the
 provider's JWKS, issuer, audience, expiry, nonce), finds or creates the user, then hands the browser a
 2-minute single-purpose token in the URL fragment, which the SPA exchanges at /exchange for a normal
-session token. Local TOTP is not asked for SSO users: the identity provider enforces MFA."""
+session token. Local TOTP is not asked for SSO users, because the identity provider enforces MFA. Google is the
+exception: personal Google accounts carry no such policy, so users who enrolled in TOTP still enter a code."""
 import base64
 import hashlib
 import json
@@ -18,19 +19,21 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.auth import _issue
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.ratelimit import first_use, limiter
-from app.core.security import create_purpose_token, decode_purpose_token, hash_password
+from app.core.security import create_mfa_token, create_purpose_token, decode_purpose_token, hash_password
 from app.models import Role, User
 from app.schemas.auth import TokenOut
 from app.services import audit
 
 router = APIRouter(prefix="/api/auth/oidc", tags=["auth"])
 COOKIE = "tg_oidc"
+GOOGLE_ISSUER = "https://accounts.google.com"
 _discovery: dict = {}
 
 
@@ -51,14 +54,26 @@ def enabled() -> bool:
     return bool(s.oidc_issuer and s.oidc_client_id and s.oidc_redirect_uri)
 
 
-def discovery() -> dict:
-    s = get_settings()
-    hit = _discovery.get(s.oidc_issuer)
-    if hit and hit[0] > time.time():
+def _cached_json(url: str, refresh: bool = False) -> dict:
+    hit = _discovery.get(url)
+    if hit and hit[0] > time.time() and not refresh:
         return hit[1]
-    doc = _fetch_json(s.oidc_issuer.rstrip("/") + "/.well-known/openid-configuration")
-    _discovery[s.oidc_issuer] = (time.time() + 3600, doc)
+    doc = _fetch_json(url)
+    _discovery[url] = (time.time() + 3600, doc)
     return doc
+
+
+def discovery() -> dict:
+    return _cached_json(get_settings().oidc_issuer.rstrip("/") + "/.well-known/openid-configuration")
+
+
+def _allowed_domains() -> set[str]:
+    return {d.strip().lower() for d in get_settings().oidc_allowed_domains.split(",") if d.strip()}
+
+
+def needs_approval(issuer: str) -> bool:
+    """Anyone can hold a Google account, so without a domain list new Google users wait for an admin."""
+    return issuer.rstrip("/") == GOOGLE_ISSUER and not _allowed_domains()
 
 
 def _app_url(path: str) -> str:
@@ -75,7 +90,9 @@ def _fail(message: str) -> RedirectResponse:
 
 @router.get("/config")
 def config() -> dict:
-    return {"enabled": enabled(), "label": get_settings().oidc_button_label}
+    s = get_settings()
+    return {"enabled": enabled(), "label": s.oidc_button_label, "google": s.oidc_issuer.rstrip("/") == GOOGLE_ISSUER,
+            "signup": s.oidc_auto_create, "role": s.oidc_default_role, "approval": needs_approval(s.oidc_issuer)}
 
 
 @router.get("/login", dependencies=[Depends(limiter("oidc-login", 30, 60))])
@@ -99,7 +116,9 @@ def verify_id_token(id_token: str, nonce: str) -> dict:
     s = get_settings()
     meta = discovery()
     header = jwt.get_unverified_header(id_token)
-    keys = _fetch_json(meta["jwks_uri"]).get("keys", [])
+    keys = _cached_json(meta["jwks_uri"]).get("keys", [])
+    if not any(k.get("kid") == header.get("kid") for k in keys):  # the provider rotated its keys
+        keys = _cached_json(meta["jwks_uri"], refresh=True).get("keys", [])
     match = [k for k in keys if k.get("kid") == header.get("kid")] or (keys if len(keys) == 1 else [])
     if not match:
         raise jwt.InvalidTokenError("signing key not found in the provider's JWKS")
@@ -128,7 +147,7 @@ def resolve_user(db: Session, claims: dict) -> User:
     issuer, sub = claims["iss"], claims["sub"]
     email = (claims.get("email") or "").lower() or None
     verified = claims.get("email_verified", True) is not False
-    domains = {d.strip().lower() for d in s.oidc_allowed_domains.split(",") if d.strip()}
+    domains = _allowed_domains()
     if domains and (not email or email.split("@")[-1] not in domains or not verified):
         raise PermissionError("Your account's email domain is not allowed to sign in here")
     user = db.scalar(select(User).where(User.oidc_issuer == issuer, User.oidc_subject == sub))
@@ -138,17 +157,26 @@ def resolve_user(db: Session, claims: dict) -> User:
             user.oidc_issuer, user.oidc_subject = issuer, sub
             audit.record(db, user, "user.sso_linked", "user", user.id, issuer=issuer)
     if user is None:
+        # The first account must be the admin; an SSO user taking that slot would lock setup for good.
+        if db.scalar(select(func.count(User.id))) == 0:
+            raise PermissionError("Create the administrator account first")
         if not s.oidc_auto_create:
             raise PermissionError("No TraceGuard account is linked to this identity; ask an administrator")
         role = db.scalar(select(Role).where(Role.name == s.oidc_default_role)) or db.scalar(select(Role).where(Role.name == "viewer"))
-        user = User(username=_username(db, claims), email=email, role_id=role.id, is_active=True,
+        user = User(username=_username(db, claims), email=email, role_id=role.id, is_active=not needs_approval(issuer),
                     password_hash=hash_password(secrets.token_urlsafe(32)), oidc_issuer=issuer, oidc_subject=sub)
         db.add(user)
-        db.flush()
+        try:
+            db.flush()
+        except IntegrityError:  # a simultaneous first sign-in created the same identity or username
+            db.rollback()
+            raise PermissionError("Your account is being set up; please sign in again")
         audit.record(db, user, "user.sso_created", "user", user.id, issuer=issuer, role=role.name)
+    db.commit()
+    if user.pending_approval:
+        raise PermissionError("Your account is waiting for an administrator's approval")
     if not user.is_active:
         raise PermissionError("This account is disabled")
-    db.commit()
     return user
 
 
@@ -198,4 +226,6 @@ def exchange(body: Exchange, db: Session = Depends(get_db)) -> TokenOut:
     user = db.get(User, uid)
     if user is None or not user.is_active:
         raise HTTPException(401, "Account not found or disabled")
+    if user.totp_secret and user.oidc_issuer == GOOGLE_ISSUER:
+        return TokenOut(mfa_required=True, mfa_token=create_mfa_token(user.id))
     return _issue(db, user)

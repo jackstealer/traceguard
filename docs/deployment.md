@@ -123,6 +123,13 @@ Settings, or on a schedule:
   `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`; optionally `OIDC_ALLOWED_DOMAINS` and `OIDC_DEFAULT_ROLE`.
   Examples of issuers: Entra ID `https://login.microsoftonline.com/<tenant-id>/v2.0`, Okta
   `https://<org>.okta.com`, Google `https://accounts.google.com`, Keycloak `https://<host>/realms/<realm>`.
+- **Google sign-in**: create the admin account first. In Google Cloud Console, configure the OAuth consent screen
+  (External) and publish it: while it is in Testing, only listed test users can sign in. Then create an OAuth client of
+  type Web application with the redirect URI above. Put this in the server's `.env` and recreate the backend container:
+  `OIDC_ISSUER=https://accounts.google.com`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `OIDC_REDIRECT_URI`.
+  Anyone with a Google account can then request an account; an admin approves it under **Users & roles**. An approved
+  viewer can read every dataset that is not restricted to a team. If you set `OIDC_ALLOWED_DOMAINS`, only those domains
+  can sign in and their users skip approval. `OIDC_AUTO_CREATE=false` turns off new accounts.
 - **Filing drafts**: set `REPORTING_ENTITY_NAME`, `REPORTING_ENTITY_ID`, `REPORTING_ENTITY_COUNTRY` and the
   `PRINCIPAL_OFFICER_*` values so STR/SAR drafts are pre-filled.
 - **Four-eyes**: `FOUR_EYES_PRIORITIES=high` (default). `high,medium` widens it; empty turns it off.

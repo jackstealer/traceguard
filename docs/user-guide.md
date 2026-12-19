@@ -169,6 +169,10 @@ If your administrator configured OIDC, the sign-in page shows **Sign in with SSO
 default role (viewer unless changed) until an admin promotes them. Two-factor codes are then handled by your
 identity provider, not by TraceGuard.
 
+With Google sign-in, the page shows **Continue with Google** and a **Create account** tab. Your first Google sign-in
+requests an account, which an administrator approves under **Users & roles**, or opens your existing TraceGuard account if it has the same email address. If you turned on
+two-factor sign-in, you still enter your code.
+
 ## Saved filters and page size
 
 In the Alert Center, set the filters you use often and click **Save current** to name them; pick them later

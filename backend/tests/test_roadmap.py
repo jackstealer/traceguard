@@ -161,7 +161,7 @@ def test_regulatory_filing_drafts(client, admin_token):
         assert "Funds layered within hours." in text
 
 
-def test_oidc_single_sign_on(client, monkeypatch):
+def test_oidc_single_sign_on(client, admin_token, monkeypatch):
     from cryptography.hazmat.primitives.asymmetric import rsa
     from app.api import sso
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -206,3 +206,53 @@ def test_oidc_single_sign_on(client, monkeypatch):
 
     bad_state = client.get("/api/auth/oidc/callback?code=abc&state=forged", follow_redirects=False)
     assert "#sso_error=" in bad_state.headers["location"]
+
+
+def test_google_sign_in(client, monkeypatch):
+    from app.api import sso
+    from app.core.security import create_purpose_token, new_totp_secret, totp_now
+    from app.models import User
+    s = get_settings()
+    for k, v in {"oidc_issuer": sso.GOOGLE_ISSUER, "oidc_client_id": "cid", "oidc_allowed_domains": "",
+                 "oidc_redirect_uri": "http://tg.example.test/api/auth/oidc/callback"}.items():
+        monkeypatch.setattr(s, k, v)
+    cfg = client.get("/api/auth/oidc/config").json()
+    assert cfg["enabled"] and cfg["google"] and cfg["signup"] and cfg["approval"] and cfg["role"] == "viewer"
+
+    def claims(sub, email, verified=True):
+        return {"iss": sso.GOOGLE_ISSUER, "sub": sub, "email": email, "email_verified": verified}
+
+    with SessionLocal() as db:
+        with pytest.raises(PermissionError):  # must not take the first (admin) account
+            sso.resolve_user(db, claims("g0", "early@gmail.com"))
+    admin = client.post("/api/auth/register", json={
+        "username": "boss", "password": "correct-horse-1", "email": "boss@gmail.com"}).json()
+    assert admin["role"] == "admin"
+
+    with SessionLocal() as db:
+        # an unverified address must not take over the account that owns it
+        with pytest.raises(PermissionError, match="approval"):
+            sso.resolve_user(db, claims("g9", "boss@gmail.com", verified=False))
+        linked = sso.resolve_user(db, claims("g1", "Boss@gmail.com"))
+        assert linked.id == admin["id"] and linked.role.name == "admin"
+        for _ in range(2):  # a new account waits for an admin, and retrying does not create another
+            with pytest.raises(PermissionError, match="approval"):
+                sso.resolve_user(db, claims("g2", "new@gmail.com"))
+        new = db.query(User).filter(User.email == "new@gmail.com").one()
+        assert new.role.name == "viewer" and not new.is_active
+        h = auth(client.post("/api/auth/login", json={"username": "boss", "password": "correct-horse-1"}).json()["access_token"])
+        assert {u["username"] for u in client.get("/api/users", headers=h).json() if u["pending"]} >= {"new"}
+        assert client.patch(f"/api/users/{new.id}", json={"is_active": True}, headers=h).status_code == 200
+        db.expire_all()
+        assert sso.resolve_user(db, claims("g2", "new@gmail.com")).id == new.id  # returning user
+        monkeypatch.setattr(s, "oidc_allowed_domains", "corp.test")  # a domain list replaces approval
+        assert sso.resolve_user(db, claims("g3", "dana@corp.test")).is_active
+        secret = new_totp_secret()
+        db.get(User, linked.id).totp_secret = secret
+        db.commit()
+
+    tok = create_purpose_token({"sub": str(admin["id"]), "jti": "google-mfa"}, "sso", 2)
+    r = client.post("/api/auth/oidc/exchange", json={"token": tok}).json()
+    assert r["mfa_required"] and not r["access_token"]
+    done = client.post("/api/auth/login/mfa", json={"mfa_token": r["mfa_token"], "code": totp_now(secret)})
+    assert done.status_code == 200 and done.json()["access_token"]

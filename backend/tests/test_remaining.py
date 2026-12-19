@@ -71,7 +71,7 @@ def _response(cert, key, rid, acs, audience, issuer, email, aid=None):
     return base64.b64encode(etree.tostring(resp)).decode()
 
 
-def test_saml_single_sign_on(client, monkeypatch):
+def test_saml_single_sign_on(client, admin_token, monkeypatch):
     cert, key = _cert_and_key()
     other_cert, other_key = _cert_and_key()
     s = get_settings()

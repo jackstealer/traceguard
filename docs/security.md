@@ -63,7 +63,9 @@ Still open: field-level PII encryption, dataset-level access control, SSO, share
   `nonce` check, ID-token signature verified against the provider JWKS (RS/PS/ES algorithms only, never `none`
   or HMAC), issuer, audience and expiry checked. The browser receives only a 2-minute single-purpose token in the
   URL fragment (not sent to servers or logs), exchanged for a session. Existing local accounts are linked only on
-  a verified email.
+  a verified email. An SSO user can never take the first (admin) account. New Google
+  accounts stay inactive until an admin approves them, unless `OIDC_ALLOWED_DOMAINS` restricts who can sign in. Users who enrolled in TOTP are still asked
+  for a code after Google sign-in; other identity providers are expected to enforce MFA themselves.
 - **API keys**: random 256-bit keys, stored as SHA-256 only, shown once, scoped (`score` or `scim`), optionally bound to one
   dataset, revocable, rate limited per key and audited on create/revoke.
 - **SCIM**: bearer key with the `scim` scope only; cannot grant the admin role or deactivate the last active admin;

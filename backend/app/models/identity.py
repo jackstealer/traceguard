@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.crypto import EncryptedText
@@ -44,6 +44,14 @@ class User(Base):
 
     role: Mapped[Role] = relationship(lazy="joined")
     teams: Mapped[list["Team"]] = relationship(secondary="team_members", back_populates="members", lazy="selectin")
+
+    __table_args__ = (Index("uq_users_oidc_identity", "oidc_issuer", "oidc_subject", unique=True),
+                      Index("ix_users_username_lower", text("lower(username)")),
+                      Index("ix_users_email_lower", text("lower(email)")))
+
+    @property
+    def pending_approval(self) -> bool:
+        return not self.is_active and self.last_login_at is None and self.oidc_subject is not None
 
 
 class Team(Base):

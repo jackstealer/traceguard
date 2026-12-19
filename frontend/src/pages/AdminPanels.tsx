@@ -65,7 +65,7 @@ export function AccountPanel() {
   )
 }
 
-interface AdminUser { id: number; username: string; role: string; is_active: boolean; email?: string | null; mfa_enabled?: boolean; last_login_at?: string | null; locked_until?: string | null }
+interface AdminUser { id: number; username: string; role: string; is_active: boolean; email?: string | null; mfa_enabled?: boolean; last_login_at?: string | null; locked_until?: string | null; pending?: boolean }
 
 /** Admins: create users, change roles, deactivate, reset passwords and MFA. Everyone else sees the list. */
 export function UserAdmin({ admin }: { admin: boolean }) {
@@ -82,15 +82,15 @@ export function UserAdmin({ admin }: { admin: boolean }) {
   return (
     <Card><CardHeader><CardTitle>Users &amp; roles</CardTitle></CardHeader><CardContent className="space-y-2 text-xs">
       <div className="overflow-auto"><Table head={admin ? ['User', 'Role', 'Status', 'MFA', 'Last sign-in', ''] : ['User', 'Role', 'Active']}>
-        {users.data?.map((u) => admin ? (
+        {users.data && [...users.data].sort((a, b) => Number(!!b.pending) - Number(!!a.pending)).map((u) => admin ? (
           <tr key={u.id}>
-            <td className="px-2 py-1">{u.username}</td>
+            <td className="px-2 py-1">{u.username}{u.email && <div className="text-muted">{u.email}</div>}</td>
             <td className="px-2 py-1"><Select value={u.role} aria-label={`Role of ${u.username}`} onChange={(e) => patch.mutate({ id: u.id, body: { role: e.target.value } })}>{ROLES.map((r) => <option key={r}>{r}</option>)}</Select></td>
-            <td className="px-2 py-1">{u.is_active ? (locked(u) ? <Badge tone="warn">locked</Badge> : 'active') : <Badge tone="danger">disabled</Badge>}</td>
+            <td className="px-2 py-1">{u.is_active ? (locked(u) ? <Badge tone="warn">locked</Badge> : 'active') : u.pending ? <Badge tone="warn">waiting for approval</Badge> : <Badge tone="danger">disabled</Badge>}</td>
             <td className="px-2 py-1">{u.mfa_enabled ? 'on' : 'off'}</td>
             <td className="px-2 py-1 whitespace-nowrap">{fmtDate(u.last_login_at ?? null)}</td>
             <td className="px-2 py-1 whitespace-nowrap space-x-1">
-              <Button size="sm" variant="ghost" onClick={() => patch.mutate({ id: u.id, body: { is_active: !u.is_active } })}>{u.is_active ? 'Disable' : 'Enable'}</Button>
+              <Button size="sm" variant="ghost" onClick={() => patch.mutate({ id: u.id, body: { is_active: !u.is_active } })}>{u.is_active ? 'Disable' : u.pending ? 'Approve' : 'Enable'}</Button>
               {u.is_active && locked(u) && <Button size="sm" variant="ghost" onClick={() => patch.mutate({ id: u.id, body: { is_active: true } })}>Unlock</Button>}
               <Button size="sm" variant="ghost" onClick={() => setReset({ id: u.id, pw: '' })}>Reset password</Button>
               {u.mfa_enabled && <Button size="sm" variant="ghost" onClick={() => resetMfa.mutate(u.id)}>Reset MFA</Button>}

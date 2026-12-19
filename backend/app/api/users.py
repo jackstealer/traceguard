@@ -19,10 +19,13 @@ def list_users(db: Session = Depends(get_db), me: User = Depends(get_current_use
     admin = me.role.name == "admin"
     out = []
     for u in db.scalars(select(User).order_by(User.username)):
+        if u.pending_approval and not admin:
+            continue
         row = {"id": u.id, "username": u.username, "role": u.role.name, "is_active": u.is_active}
         if admin:
             row |= {"email": u.email, "mfa_enabled": bool(u.totp_secret), "last_login_at": iso(u.last_login_at),
-                    "locked_until": iso(u.locked_until), "created_at": iso(u.created_at)}
+                    "locked_until": iso(u.locked_until), "created_at": iso(u.created_at),
+                    "pending": u.pending_approval}
         out.append(row)
     return out
 
