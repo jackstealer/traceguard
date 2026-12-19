@@ -32,6 +32,7 @@ analysts from the first alert to a regulator-ready filing.
 <br><br>
 
 [**Live demo**](https://13-236-223-90.sslip.io) ·
+[**Screenshots**](#-screenshots) ·
 [**Quick start**](#-quick-start) ·
 [**Features**](#-features) ·
 [**Architecture**](#-architecture) ·
@@ -79,6 +80,29 @@ to **FinCEN SAR XML** and **FIU-IND FINGate** files ready for a compliance offic
 </td>
 </tr>
 </table>
+
+<br>
+
+## 📸 Screenshots
+
+<img src="docs/assets/screenshots/overview.png" alt="Overview dashboard" width="100%">
+<p align="center"><sub><b>Overview</b>: volumes, flows, alert trends and data quality at a glance</sub></p>
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><img src="docs/assets/screenshots/network.png" alt="Network Intelligence: the money graph" width="100%"><br><sub><b>Network Intelligence: the money graph</b></sub></td>
+<td width="50%" valign="top" align="center"><img src="docs/assets/screenshots/replay.png" alt="Transaction Replay: money moving in time order" width="100%"><br><sub><b>Transaction Replay: money moving in time order</b></sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top" align="center"><img src="docs/assets/screenshots/alert-explained.png" alt="Alert Center: overlapping alerts and triage" width="100%"><br><sub><b>Alert Center: overlapping alerts and triage</b></sub></td>
+<td width="50%" valign="top" align="center"><img src="docs/assets/screenshots/investigation.png" alt="Investigation workspace: graph, filings and human conclusion" width="100%"><br><sub><b>Investigation workspace: graph, filings and human conclusion</b></sub></td>
+</tr>
+</table>
+
+<img src="docs/assets/screenshots/scenario-lab.png" alt="Scenario Lab evaluation" width="100%">
+<p align="center"><sub><b>Scenario Lab</b>: precision, recall and the confusion matrix on synthetic data</sub></p>
+
+<sub>All screenshots use the built-in synthetic generator: no real people or accounts. Regenerate with <code>npx playwright test -c playwright.shots.config.ts</code> in <code>frontend/</code>.</sub>
 
 <br>
 
